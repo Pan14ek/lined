@@ -1,0 +1,36 @@
+# Dedicated, isolated Docker Compose project for the architecture-state-fitness
+# deterministic test-data fixture (Task 02). This stack is never shared with the
+# product's own `postgres-lineddb` compose project (src/main/resources/database)
+# and must never be pointed at a shared, development, staging or production
+# database. Run with:
+#
+#   docker compose -p architecture-state-fitness \
+#     -f load-tests/architecture-state-fitness/docker-compose.yml up -d
+#
+# (scripts/generate.mjs does this for you.)
+services:
+  postgres-architecture-state-fitness:
+    image: postgres:16
+    container_name: lined-architecture-state-fitness-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fixture
+      POSTGRES_PASSWORD: fixture-local-only
+      POSTGRES_DB: architecture_state_fitness
+      TZ: "UTC"
+      PGTZ: "UTC"
+    ports:
+      # Loopback-only; never exposed on a non-local interface.
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - architecture_state_fitness_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fixture -d architecture_state_fitness"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+volumes:
+  # Dedicated volume, distinct from the product's `postgres_lined-data` volume.
+  architecture_state_fitness_data:
+    name: lined_architecture_state_fitness_data
