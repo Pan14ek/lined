@@ -3,7 +3,11 @@ package io.backend.lined.event.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -646,5 +650,54 @@ class EventServiceImplTest {
 
     assertThat(eventEntity.getReminderSentAt()).isEqualTo(now);
     assertThat(eventEntity.getReminderMinutesBefore()).isEqualTo(30);
+  }
+
+  @Test
+  void findFreeSlots_combinesMemberEventsAndDeduplicatesSharedEvents() {
+    var ownerPrivate = EventEntity.builder()
+        .id(9101L).owner(owner).lobby(lobby).shared(false)
+        .startAt(startAt).endAt(startAt.plusMinutes(30)).build();
+    var memberPrivate = EventEntity.builder()
+        .id(9102L).owner(member).lobby(lobby).shared(false)
+        .startAt(startAt.plusMinutes(45)).endAt(startAt.plusMinutes(75)).build();
+    var shared = EventEntity.builder()
+        .id(9103L).owner(owner).lobby(lobby).shared(true)
+        .startAt(startAt.plusMinutes(90)).endAt(endAt).build();
+    when(lobbyRepo.findById(101L)).thenReturn(Optional.of(lobby));
+    when(repo.findBusyForMemberIds(anySet(), eq(startAt), eq(endAt))).thenAnswer(invocation -> {
+      Set<Long> requestedMemberIds = invocation.getArgument(0);
+      if (requestedMemberIds.size() > 1) {
+        return List.of(ownerPrivate, memberPrivate, shared);
+      }
+      return requestedMemberIds.contains(owner.getId())
+          ? List.of(ownerPrivate, shared) : List.of(memberPrivate, shared);
+    });
+    when(freeSlotCalculator.findFreeSlots(any(), any())).thenReturn(List.of());
+
+    var result = eventService.findFreeSlots(101L, startAt, endAt, owner.getId());
+
+    assertThat(result).isEmpty();
+    verify(freeSlotCalculator).findFreeSlots(any(), argThat(events -> events.stream()
+        .map(EventEntity::getId).toList().equals(List.of(9101L, 9102L, 9103L))));
+    long busyQueryCount = mockingDetails(repo).getInvocations().stream()
+        .filter(invocation -> invocation.getMethod().getName().equals("findBusyForMemberIds"))
+        .count();
+    String expectedQueryCount = System.getenv("LINED_EXPECTED_BUSY_QUERY_COUNT");
+    if (expectedQueryCount != null) {
+      assertThat(busyQueryCount).isEqualTo(Long.parseLong(expectedQueryCount));
+    }
+  }
+
+  @Test
+  void findFreeSlots_includesOwnerWhenLobbyHasNoMembers() {
+    lobby.setMembers(new HashSet<>());
+    when(lobbyRepo.findById(101L)).thenReturn(Optional.of(lobby));
+    when(repo.findBusyForMemberIds(Set.of(owner.getId()), startAt, endAt)).thenReturn(List.of());
+    when(freeSlotCalculator.findFreeSlots(any(), any())).thenReturn(List.of());
+
+    var result = eventService.findFreeSlots(101L, startAt, endAt, owner.getId());
+
+    assertThat(result).isEmpty();
+    verify(repo).findBusyForMemberIds(Set.of(owner.getId()), startAt, endAt);
   }
 }
