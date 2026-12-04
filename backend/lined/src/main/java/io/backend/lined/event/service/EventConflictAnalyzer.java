@@ -4,9 +4,7 @@ import io.backend.lined.event.api.EventConflictDto;
 import io.backend.lined.event.api.EventConflictSideDto;
 import io.backend.lined.event.api.EventMapper;
 import io.backend.lined.event.domain.EventEntity;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -27,9 +25,8 @@ public class EventConflictAnalyzer {
    * their own complete event. The other side is opaque, preserving availability information
    * without leaking a title, location, or private event ID.</p>
    *
-   * <p>The repository supplies events ordered by start time. The sweep retains only events whose
-   * end is after the current start, so it performs {@code O(n * m)} comparisons, where {@code m}
-   * is the number of concurrently active events, rather than comparing every possible pair.</p>
+   * <p>The repository supplies events ordered by start time. Every earlier event is compared
+   * with each later event exactly once, retaining pair order with {@code O(n^2)} comparisons.</p>
    *
    * @param events start-time-ordered events that already match the scheduling search window
    * @param requesterId member allowed to inspect their own private details
@@ -37,16 +34,14 @@ public class EventConflictAnalyzer {
    */
   public List<EventConflictDto> findConflicts(List<EventEntity> events, Long requesterId) {
     List<EventConflictDto> conflicts = new ArrayList<>();
-    Deque<ConflictCandidate> active = new ArrayDeque<>();
+    List<ConflictCandidate> earlierEvents = new ArrayList<>();
     for (EventEntity event : events) {
-      CalendarTimeWindow window = windowOf(event);
-      while (!active.isEmpty() && !active.peekFirst().window().end().isAfter(window.start())) {
-        active.removeFirst();
+      ConflictCandidate current = new ConflictCandidate(event, windowOf(event));
+      for (ConflictCandidate earlier : earlierEvents) {
+        addConflict(earlier.event(), earlier.window(), current.event(), current.window(),
+            requesterId, conflicts);
       }
-      for (ConflictCandidate candidate : active) {
-        addConflict(candidate.event(), candidate.window(), event, window, requesterId, conflicts);
-      }
-      active.addLast(new ConflictCandidate(event, window));
+      earlierEvents.add(current);
     }
     return conflicts;
   }
