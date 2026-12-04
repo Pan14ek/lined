@@ -551,3 +551,147 @@ algorithm and invariants, the PR description documents one point-in-time run's a
   4. Task 03 starts its own measured backend (one of the S0-S3 Docker images) against the same
      dedicated database/volume, and runs `scripts/validate.mjs` first if it wants to re-confirm
      the checksum before measuring.
+
+## Task 03 — Controlled k6 load testing
+
+Task 03 is implemented by `config/experiment.json`, `docker-compose.yml`, `k6/load.js`, and
+`scripts/experiment.mjs`. It is a local macOS harness: the backend and PostgreSQL run in Docker;
+k6 runs directly on the Mac host. No application source, migration, Task 01 snapshot, or Task 02
+dataset definition is changed.
+
+### Fixed inputs and reference fixture
+
+The runner pins the Task 02 reference checksum to
+`d2a0ff52936d7fd4189cce62968926fc`, recorded by [PR #172](https://github.com/Pan14ek/lined/pull/172).
+The runner checks both the generated manifest and the live database checksum against that
+reference before every run. A new generation that produces another checksum is rejected; update
+the approved Task 02 reference explicitly only through a separately reviewed research decision.
+
+The source commits, image tags, rates, resource limits, JVM options, thresholds, and run windows
+are in `config/experiment.json`. `scripts/experiment.mjs build-images` uses `git archive` at each
+manifest SHA and builds four `linux/arm64` images without checking out or editing those source
+snapshots. It adds the source SHA as an OCI revision label, records each actual image ID in
+`output/built-images.json`, and the runner rechecks that label before starting the image.
+
+Compose caps both measured containers at 2 CPUs and 3 GiB. The database uses the dedicated Task 02
+volume and is restarted before every run; fixture rows are retained and checksum-validated. The
+backend is recreated for every run with the same Java 21 options, database settings, disabled mail
+and rate-limit integrations, and JWT secrets as the fixture backend. Effective CPU and memory
+limits are checked from Docker's container inspection data. Cumulative CPU counters come from the
+Docker Engine one-shot container-stats API (`cpu_usage.total_usage`, nanoseconds), with exact
+container IDs and timestamps stored at both boundaries.
+
+### Setup and commands
+
+Run from this directory. Requires Docker Desktop, Node.js, k6 on macOS, and a JDK 21 for the Task
+02 generator.
+
+```bash
+node scripts/generate.mjs
+node scripts/verify-endpoints.mjs
+node scripts/stop-backend.mjs
+node scripts/validate.mjs
+
+node scripts/experiment.mjs build-images
+node scripts/experiment.mjs smoke --all
+node scripts/experiment.mjs calibrate
+node scripts/experiment.mjs repeated --phase pilot
+node scripts/experiment.mjs repeated --phase main
+```
+
+The first four commands provision and verify the Task 02 fixture and stop its temporary
+host-side `bootRun` backend. The Task 03 runner refuses a missing or mismatched fixture and also
+stops the helper before it starts the measured Docker backend. Its read-only endpoint probes and
+JWT minting happen before warmup. JWTs use the existing local helper, are minted before each run,
+and are removed from the ignored run directory after k6 exits.
+
+`smoke --all` runs the same two endpoints at 1 aggregate RPS, with a 10-second warmup and a
+20-second measurement, against S0–S3. It uses a 15-second request timeout and drain so the low-rate
+probe can validate slow endpoints without changing the formal four-second timeout. It validates
+successful Bearer-authenticated responses,
+endpoint response structure, exact 50/50 attempt counts, effective resource limits, source/image
+identity, and measurement-counter boundaries. All four states are attempted and summarized even
+when one fails. Smoke manifests are labeled `SMOKE TEST ONLY`; they are not calibration, pilot, or
+main results.
+
+`calibrate` runs S0 only at 25, 50, 100, 200, and 400 aggregate RPS. It uses the approved
+two-minute warmup and five-minute arrival window for every candidate. It selects the highest
+tested candidate passing the fixed Task 03 thresholds, writes
+`output/calibration/result.json`, and freezes the chosen rate and configuration hash in
+`output/calibration/frozen-config.json`. If no rate passes, the result is retained with no frozen
+rate; 400 RPS is reported as the highest tested passing rate when all candidates pass, never as a
+maximum-capacity result.
+
+Each endpoint scenario preallocates 1,024 VUs and caps at 1,024 VUs. This covers the 800
+simultaneous requests per endpoint implied by the maximum 200-RPS endpoint rate and four-second
+request timeout, with headroom to prevent arrival ticks from being lost while VUs are allocated.
+The VU budget is part of the configuration hash. Resume reuses only valid evidence whose hash
+matches the current configuration; a changed VU budget causes a new attempt and preserves the old
+manifest as evidence.
+
+`repeated --phase pilot` schedules five independent S0 runs. `repeated --phase main` schedules five
+blocks in the fixed order S0, S1, S2, S3, for twenty main runs. Both require a successful frozen
+calibration. Use `--resume` after an interrupted or invalid attempt; completed valid runs are
+skipped, while a new attempt is written to a new directory and cites the previous failure reason.
+The orchestration stops at the first invalid/infrastructure-failed attempt and preserves all
+earlier evidence. Do not run the full pilot or main phases until Task 04's measurement pipeline is
+ready and reviewed.
+
+### Arrival model and timing policy
+
+Each k6 phase has two independent `constant-arrival-rate` scenarios, one request per iteration:
+
+* `GET /api/calendar/conflicts?lobbyId={id}&start={timestamp}&end={timestamp}`
+* `GET /api/lobbies/{id}/free-slots?from={timestamp}&to={timestamp}`
+
+For even aggregate RPS each endpoint receives half the rate per second. For odd aggregate RPS,
+each scenario schedules the aggregate integer rate per two seconds, preserving the 50/50 mix. Each
+scenario starts half an inter-arrival interval into the phase window and shortens its k6 duration by
+the same amount. This places arrivals away from both boundaries while the combined offset and
+duration remain exactly 120 or 300 seconds. Each scenario walks the same sorted 1,000-lobby owner
+sequence from index zero in every phase and run; both operations use the fixed Task 02 UTC window.
+Requests carry `endpoint` and `phase` tags.
+Responses must be HTTP 200 and non-empty JSON arrays matching the endpoint DTO structure.
+The k6 summary retains per-endpoint latency series through a 60-second tagged-series materializer;
+this is above the fixed four-second request timeout and does not change the calibration gate of
+1,000 ms.
+
+Each formal run starts with a fresh backend and restarted PostgreSQL, followed by the same two-minute
+warmup. The five-minute measurement starts after warmup. k6 stops new arrivals at the window end;
+one-request iterations have a four-second timeout and a five-second maximum graceful drain. CPU
+start counters are captured immediately before the measurement k6 process; end counters are taken
+after it drains. The manifest records counter timestamps plus the actual first/last HTTP attempt
+timestamps from raw k6 output, so Task 04 can apply the recorded in-flight policy. Warmup and
+measurement each have separate k6 JSON summaries and raw point streams.
+
+Attempted HTTP requests come from the Task 03 counter immediately before each `http.get`; completed
+k6 iterations and dropped iterations remain separate fields. A request succeeds only if it returns
+HTTP 200 and passes the endpoint structure check. 401/403/404 responses invalidate fixture/auth
+evidence; unexpected response bodies and service errors remain measured failures. Dropped work is
+preserved and prevents a calibration candidate from passing. It does not disappear from a later
+state's evidence.
+
+### Evidence and Task 04 contract
+
+Each run is stored under `output/runs/{calibration|smoke|pilot|main}/{run-id}/` with a
+`manifest.json`, deterministic token-free `request-sequence.json`, and separate `warmup/` and
+`measurement/` k6 summary/raw JSON files. The manifest includes the Task 04 run identity fields,
+state commit, actual image ID, fixture checksum, config and input-sequence hashes, target/observed
+RPS, per-endpoint latency distributions and request counts, failures, dropped/completed iterations,
+CPU counter values and timestamps, CPU deltas/utilization, VU statistics, generator process CPU
+diagnostics, tool versions, validity, and failure classification. Values unavailable in a failed
+run remain null with a reason; they are not replaced with zero.
+
+The raw evidence is sufficient for Task 04 to compute x1/x2 from the tagged measured
+`endpoint_response_duration_ms` observations and x3 from the backend/database CPU deltas and
+successful request count. This PR does not aggregate five-run medians, calculate x4/x5, implement
+pilot variability limits, or compute Task 05 fitness scores.
+
+### Validation status and limitations
+
+The runtime harness is intentionally local to the approved MacBook Pro M1 Pro / 10-core / 16-GB
+host and Docker Desktop 10-CPU / 8,214,786,048-byte allocation. Formal calibration checks that
+environment and both container limits before collecting results. If the host allocation differs,
+smoke tests remain available, but formal calibration is rejected and no calibrated rate is frozen.
+Calibration and scientific repeated-run results are written only to ignored `output/`; no generated
+fixture, token, database dump, or raw load artifact belongs in git.
