@@ -118,6 +118,111 @@ async function captureProcessCpu(pid) {
   }
 }
 
+function startPostgresActivitySampler(directory) {
+  const outputPath = path.join(directory, 'postgres-activity.jsonl');
+  const query = `SELECT COALESCE(json_agg(row_to_json(activity)), '[]'::json) FROM (
+    SELECT clock_timestamp() AS observed_at_utc, pid, application_name, state,
+      wait_event_type, wait_event, clock_timestamp() - query_start AS active_for,
+      LEFT(query, 500) AS query
+    FROM pg_stat_activity
+    WHERE datname = current_database() AND pid <> pg_backend_pid()
+      AND backend_type = 'client backend' AND state = 'active'
+  ) AS activity`;
+  let active = true;
+  let pending = null;
+
+  const capture = async () => {
+    if (!active || pending) {
+      return pending;
+    }
+    pending = (async () => {
+      const capturedAt = new Date().toISOString();
+      try {
+        const result = await run('docker', [
+          'exec', DB_CONTAINER_NAME, 'psql', '-X', '-t', '-A', '-U', 'fixture',
+          '-d', 'architecture_state_fitness', '-c', query,
+        ]);
+        const sample = { captured_at_utc: capturedAt, activity: JSON.parse(result || '[]') };
+        fs.appendFileSync(outputPath, `${JSON.stringify(sample)}\n`, { mode: 0o600 });
+      } catch (error) {
+        fs.appendFileSync(outputPath, `${JSON.stringify({
+          captured_at_utc: capturedAt,
+          capture_error: error.message,
+        })}\n`, { mode: 0o600 });
+      }
+    })();
+    await pending;
+    pending = null;
+  };
+
+  const timer = setInterval(() => { void capture(); }, 1000);
+  timer.unref();
+  void capture();
+  return {
+    outputPath,
+    stop: async () => {
+      active = false;
+      clearInterval(timer);
+      await pending;
+    },
+  };
+}
+
+async function captureDiagnosticQueryPlans(directory) {
+  const from = PROTOCOL.fixture_window.from;
+  const to = PROTOCOL.fixture_window.to;
+  const members = '1,2,3,4,5,6,7,8,9,10';
+  const queries = {
+    conflicts: `SELECT e.* FROM events e WHERE e.lobby_id = 1
+      AND e.start_at < '${to}'::timestamptz AND e.end_at > '${from}'::timestamptz
+      ORDER BY e.start_at ASC`,
+    free_slots: `SELECT DISTINCT e.* FROM events e
+      LEFT JOIN lobby_members shared_member ON shared_member.lobby_id = e.lobby_id
+      LEFT JOIN lobbies lobby ON lobby.id = e.lobby_id
+      WHERE e.start_at < '${to}'::timestamptz AND e.end_at > '${from}'::timestamptz
+        AND (e.owner_id IN (${members}) OR (e.visibility = 'SHARED'
+          AND (lobby.owner_id IN (${members}) OR shared_member.user_id IN (${members}))))
+      ORDER BY e.start_at ASC`,
+  };
+  const evidence = {};
+  for (const [endpoint, sql] of Object.entries(queries)) {
+    try {
+      const plan = await run('docker', [
+        'exec', DB_CONTAINER_NAME, 'psql', '-X', '-t', '-A', '-v', 'ON_ERROR_STOP=1',
+        '-U', 'fixture', '-d', 'architecture_state_fitness', '-c',
+        `EXPLAIN (ANALYZE, BUFFERS, VERBOSE, FORMAT JSON) ${sql}`,
+      ]);
+      const planPath = path.join(directory, `query-plan-${endpoint}.json`);
+      fs.writeFileSync(planPath, `${plan}\n`, { mode: 0o600 });
+      evidence[endpoint] = { path: path.basename(planPath), captured: true };
+    } catch (error) {
+      evidence[endpoint] = { captured: false, error: error.message };
+    }
+  }
+  return evidence;
+}
+
+async function captureDiagnosticLogs(startedAt, endedAt, directory) {
+  const logs = {};
+  for (const [name, container] of [
+    ['backend', BACKEND_CONTAINER_NAME],
+    ['postgres', DB_CONTAINER_NAME],
+  ]) {
+    const result = await execute('docker', [
+      'logs', '--timestamps', `--since=${startedAt}`, `--until=${endedAt}`, container,
+    ], { stream: false });
+    const logPath = path.join(directory, `${name}.log`);
+    const content = `${result.stdout}${result.stderr}`;
+    fs.writeFileSync(logPath, content, { mode: 0o600 });
+    logs[name] = {
+      path: path.basename(logPath),
+      bytes: Buffer.byteLength(content),
+      exit_code: result.exit_code,
+    };
+  }
+  return logs;
+}
+
 async function runK6({ phase, targetRps, durationSeconds, requestTimeoutMs, gracefulStopSeconds, workloadFile, directory, afterExit }) {
   const startOffsetMs = scenarioStartOffsetMs(targetRps);
   const scenarioDurationMs = Math.round(durationSeconds * 1000) - startOffsetMs;
@@ -637,6 +742,36 @@ function phaseDurations(kind) {
   };
 }
 
+function runConfigHash(targetRps, kind) {
+  const durations = phaseDurations(kind);
+  return computeConfigHash(targetRps, {
+    run_kind: kind,
+    warmup_seconds: durations.warmup,
+    measurement_seconds: durations.measurement,
+    request_timeout_ms: durations.requestTimeoutMs,
+    graceful_drain_seconds: durations.gracefulDrainSeconds,
+  }).toString('hex');
+}
+
+function expectedRunIdentity({ phase, stateName, targetRps, kind, fixtureManifest }) {
+  const state = PROTOCOL.architecture_states[stateName];
+  const durations = phaseDurations(kind);
+  return {
+    phase,
+    target_rps: targetRps,
+    config_hash: runConfigHash(targetRps, kind),
+    state: stateName,
+    state_commit_sha: state.commit,
+    backend_image_reference: state.image,
+    fixture_checksum: fixtureManifest.checksum,
+    fixture_reference_checksum: PROTOCOL.fixture_reference.checksum,
+    request_sequence_sha256: requestSequenceHash(fixtureManifest),
+    run_kind: kind,
+    scheduled_arrival_seconds: durations.measurement,
+    boundary_policy: boundaryPolicy(kind),
+  };
+}
+
 export async function runExperiment({
   runId,
   slotId,
@@ -662,13 +797,7 @@ export async function runExperiment({
     ? requestSequenceHash(loadJson(WORKLOAD_MANIFEST_PATH))
     : null;
   const durations = phaseDurations(kind);
-  const configHash = computeConfigHash(targetRps, {
-    run_kind: kind,
-    warmup_seconds: durations.warmup,
-    measurement_seconds: durations.measurement,
-    request_timeout_ms: durations.requestTimeoutMs,
-    graceful_drain_seconds: durations.gracefulDrainSeconds,
-  }).toString('hex');
+  const configHash = runConfigHash(targetRps, kind);
   const manifest = initialManifest({
     runId,
     slotId,
@@ -683,8 +812,13 @@ export async function runExperiment({
   manifest.repeat_reason = repeatReason;
   manifest.boundary_policy = boundaryPolicy(kind);
   manifest.run_kind = kind;
+  if (kind === 'diagnostic') {
+    manifest.evidence_type = 'diagnostic_only';
+    manifest.scientific_measurement = false;
+  }
   writeJson(path.join(runDirectory, 'manifest.json'), manifest);
   let workloadFile = null;
+  let activitySampler = null;
 
   try {
     const { manifest: fixture, secrets } = ensureFixture();
@@ -711,6 +845,11 @@ export async function runExperiment({
     manifest.database_resources = started.containers.database;
     manifest.environment.tool_versions = await readRuntimeVersions();
     writeJson(path.join(runDirectory, 'manifest.json'), manifest);
+
+    if (kind === 'diagnostic') {
+      manifest.diagnostic_query_plans = await captureDiagnosticQueryPlans(runDirectory);
+      writeJson(path.join(runDirectory, 'manifest.json'), manifest);
+    }
 
     const sequencePath = path.join(runDirectory, 'request-sequence.json');
     const sequence = fixture.workload
@@ -777,6 +916,11 @@ export async function runExperiment({
     manifest.scheduled_arrival_seconds = durations.measurement;
     writeJson(path.join(runDirectory, 'manifest.json'), manifest);
 
+    if (kind === 'diagnostic') {
+      activitySampler = startPostgresActivitySampler(runDirectory);
+      manifest.diagnostic_activity_path = path.relative(OUTPUT_DIR, activitySampler.outputPath);
+    }
+
     let counterEnd;
     let counterError = null;
     const measurement = await runPhaseAndSummarize({
@@ -792,9 +936,12 @@ export async function runExperiment({
           counterEnd = await collectContainerCounters({ allowStopped: true });
         } catch (error) {
           counterError = error.message;
+        } finally {
+          await activitySampler?.stop();
         }
       },
     });
+    await activitySampler?.stop();
     manifest.measurement_end_utc = new Date().toISOString();
     manifest.measurement_evidence = {
       summary_path: path.relative(OUTPUT_DIR, measurement.summary_path),
@@ -926,6 +1073,14 @@ export async function runExperiment({
       manifest.failure_reason = null;
     }
     manifest.completed_at_utc = new Date().toISOString();
+    if (kind === 'diagnostic') {
+      manifest.diagnostic_logs = await captureDiagnosticLogs(
+        manifest.started_at_utc ?? manifest.warmup_start_utc,
+        manifest.completed_at_utc,
+        runDirectory,
+      );
+      manifest.diagnostic_notice = 'Diagnostic-only evidence; never a calibration or scientific result.';
+    }
     writeJson(path.join(runDirectory, 'manifest.json'), manifest);
     return manifest;
   } catch (error) {
@@ -936,6 +1091,7 @@ export async function runExperiment({
     writeJson(path.join(runDirectory, 'manifest.json'), manifest);
     return manifest;
   } finally {
+    await activitySampler?.stop();
     removeK6Workload(workloadFile);
   }
 }
@@ -1034,7 +1190,7 @@ function candidateFromRun(manifest) {
     generator_schedule_sustained: manifest.generator_health?.schedule_sustained === true,
     validity: manifest.validity,
     run_id: manifest.run_id,
-    evidence_path: path.relative(OUTPUT_DIR, path.join(OUTPUT_DIR, 'runs', 'calibration', manifest.run_id, 'manifest.json')),
+    evidence_path: path.relative(OUTPUT_DIR, path.join(OUTPUT_DIR, 'runs', manifest.phase, manifest.run_id, 'manifest.json')),
   };
   return values;
 }
@@ -1053,8 +1209,8 @@ function latestValidAttempt(phase, slotId) {
   return manifests.sort((left, right) => right.attempt - left.attempt)[0] ?? null;
 }
 
-function nextAttempt(phase, slotId, expectedConfigHash = null) {
-  return nextAttemptPlan(latestValidAttempt(phase, slotId), expectedConfigHash);
+function nextAttempt(phase, slotId, expectedIdentity) {
+  return nextAttemptPlan(latestValidAttempt(phase, slotId), expectedIdentity);
 }
 
 function assertCalibrationCandidate(manifest) {
@@ -1075,15 +1231,15 @@ export async function runCalibration({ resume = false, requireApprovedEnvironmen
   const candidates = [];
   for (const rate of PROTOCOL.calibration.aggregate_rates_rps) {
     const slotId = `calibration-S0-rps-${rate}`;
-    const durations = phaseDurations('formal');
-    const expectedConfigHash = computeConfigHash(rate, {
-      run_kind: 'formal',
-      warmup_seconds: durations.warmup,
-      measurement_seconds: durations.measurement,
-      request_timeout_ms: durations.requestTimeoutMs,
-      graceful_drain_seconds: durations.gracefulDrainSeconds,
-    }).toString('hex');
-    const attempt = nextAttempt('calibration', slotId, expectedConfigHash);
+    const fixture = ensureFixture().manifest;
+    const expectedIdentity = expectedRunIdentity({
+      phase: 'calibration',
+      stateName: PROTOCOL.calibration.state,
+      targetRps: rate,
+      kind: 'formal',
+      fixtureManifest: fixture,
+    });
+    const attempt = nextAttempt('calibration', slotId, expectedIdentity);
     let manifest = attempt.previous;
     if (attempt.skip) {
       console.log(`Reusing valid calibration evidence for ${rate} RPS (${manifest.run_id}).`);
@@ -1157,13 +1313,179 @@ export async function runCalibration({ resume = false, requireApprovedEnvironmen
   return result;
 }
 
+export async function runCalibrationAmendment({
+  amendment = 'A1',
+  resume = false,
+  requireApprovedEnvironment = true,
+} = {}) {
+  const amendmentProtocol = PROTOCOL.calibration_amendments?.[amendment];
+  if (!amendmentProtocol?.owner_approval || !Array.isArray(amendmentProtocol.aggregate_rates_rps)) {
+    throw new Error(`Calibration amendment ${amendment} is not explicitly approved in the protocol.`);
+  }
+  const originalResultPath = path.join(OUTPUT_DIR, 'calibration', 'result.json');
+  if (!fs.existsSync(originalResultPath)) {
+    throw new Error('The original formal calibration result is required before an amendment can run.');
+  }
+  const originalResult = loadJson(originalResultPath);
+  if (!originalResult.complete || originalResult.state !== PROTOCOL.calibration.state) {
+    throw new Error('The original calibration must be complete and for S0 before amendment runs.');
+  }
+  const originalResultSha256 = createHash('sha256')
+    .update(fs.readFileSync(originalResultPath))
+    .digest('hex');
+  const amendmentDirectory = path.join(OUTPUT_DIR, 'calibration', 'amendments', amendment);
+  const resultsPath = path.join(amendmentDirectory, 'result.json');
+  const phase = `calibration-amendment-${amendment}`;
+  fs.mkdirSync(amendmentDirectory, { recursive: true, mode: 0o700 });
+  const existingResult = fs.existsSync(resultsPath) ? loadJson(resultsPath) : null;
+  if (existingResult?.complete) {
+    if (!resume) {
+      throw new Error(`Calibration amendment ${amendment} already has a complete result; use --resume to verify it.`);
+    }
+    if (existingResult.original_result_sha256 !== originalResultSha256) {
+      throw new Error(`Calibration amendment ${amendment} references a different original result; preserve it and use a new amendment id.`);
+    }
+    const completedEvidenceMatchesCurrent = amendmentProtocol.aggregate_rates_rps.every((rate) => {
+      const slotId = `calibration-${amendment}-S0-rps-${rate}`;
+      const expectedIdentity = expectedRunIdentity({
+        phase,
+        stateName: PROTOCOL.calibration.state,
+        targetRps: rate,
+        kind: 'formal',
+        fixtureManifest: ensureFixture().manifest,
+      });
+      return nextAttempt(phase, slotId, expectedIdentity).skip === true;
+    });
+    if (completedEvidenceMatchesCurrent) {
+      return existingResult;
+    }
+    throw new Error(`Calibration amendment ${amendment} evidence no longer matches the current configuration; preserve it and use a new amendment id.`);
+  }
+  if (existingResult && !resume) {
+    throw new Error(`Calibration amendment ${amendment} has prior evidence; use --resume to continue without replacing runs.`);
+  }
+
+  const candidates = [];
+  for (const rate of amendmentProtocol.aggregate_rates_rps) {
+    const slotId = `calibration-${amendment}-S0-rps-${rate}`;
+    const expectedIdentity = expectedRunIdentity({
+      phase,
+      stateName: PROTOCOL.calibration.state,
+      targetRps: rate,
+      kind: 'formal',
+      fixtureManifest: ensureFixture().manifest,
+    });
+    const attempt = nextAttempt(phase, slotId, expectedIdentity);
+    let manifest = attempt.previous;
+    if (attempt.skip) {
+      console.log(`Reusing valid ${amendment} calibration evidence for ${rate} RPS (${manifest.run_id}).`);
+    } else {
+      if (attempt.previous && !resume) {
+        throw new Error(`Amendment slot ${slotId} has prior evidence; use --resume to continue.`);
+      }
+      manifest = await runExperiment({
+        runId: `${slotId}-attempt-${attempt.attempt}`,
+        slotId,
+        attempt: attempt.attempt,
+        phase,
+        stateName: PROTOCOL.calibration.state,
+        targetRps: rate,
+        kind: 'formal',
+        requireApprovedEnvironment,
+        repeatReason: attempt.repeatReason ?? null,
+      });
+      assertCalibrationCandidate(manifest);
+    }
+    candidates.push(candidateFromRun(manifest));
+  }
+
+  const combinedCandidates = [...originalResult.candidates, ...candidates];
+  const complete = originalResult.complete
+    && candidates.length === amendmentProtocol.aggregate_rates_rps.length
+    && candidates.every((candidate) => candidate.validity === 'valid');
+  const thresholds = PROTOCOL.calibration.thresholds;
+  const selectedRate = complete ? selectCalibrationRate(combinedCandidates, thresholds) : null;
+  const result = {
+    schema_version: 1,
+    phase: 'calibration_amendment',
+    amendment,
+    owner_approval: amendmentProtocol.owner_approval,
+    protocol_amendment: amendmentProtocol.protocol,
+    state: PROTOCOL.calibration.state,
+    fixture_reference_checksum: PROTOCOL.fixture_reference.checksum,
+    original_result_path: path.relative(OUTPUT_DIR, originalResultPath),
+    original_result_sha256: originalResultSha256,
+    thresholds,
+    original_tested_rates_rps: originalResult.tested_rates_rps,
+    added_tested_rates_rps: amendmentProtocol.aggregate_rates_rps,
+    tested_rates_rps: [...originalResult.tested_rates_rps, ...amendmentProtocol.aggregate_rates_rps]
+      .sort((left, right) => left - right),
+    original_candidates: originalResult.candidates,
+    added_candidates: candidates,
+    candidates: combinedCandidates,
+    complete,
+    selected_aggregate_rps: selectedRate,
+    decision: selectedRate === null
+      ? (complete ? 'no_candidate_passed' : 'incomplete_invalid_candidate_evidence')
+      : 'highest_tested_passing_rate',
+    generated_at_utc: new Date().toISOString(),
+  };
+  writeJson(resultsPath, result);
+  if (!complete) {
+    throw new Error(`Calibration amendment ${amendment} is incomplete; all prior evidence was retained. Resume after correction.`);
+  }
+  if (selectedRate === null) {
+    console.error(`No tested rate passed amendment ${amendment}; thresholds and dataset remain unchanged.`);
+    return result;
+  }
+
+  const frozenPath = path.join(OUTPUT_DIR, 'calibration', 'frozen-config.json');
+  if (fs.existsSync(frozenPath)) {
+    throw new Error('A frozen calibration already exists; refusing to replace its evidence link.');
+  }
+  const frozen = {
+    schema_version: 1,
+    selected_aggregate_rps: selectedRate,
+    source_result_path: path.relative(OUTPUT_DIR, resultsPath),
+    source_result_sha256: createHash('sha256').update(fs.readFileSync(resultsPath)).digest('hex'),
+    fixture_reference_checksum: PROTOCOL.fixture_reference.checksum,
+    config_hash: computeConfigHash(selectedRate, {
+      run_kind: 'formal',
+      warmup_seconds: PROTOCOL.run_protocol.warmup_seconds,
+      measurement_seconds: PROTOCOL.run_protocol.measurement_seconds,
+    }).toString('hex'),
+    frozen_at_utc: new Date().toISOString(),
+    note: 'Selected from the combined original calibration and approved amendment candidates.',
+  };
+  writeJson(frozenPath, frozen);
+  return result;
+}
+
+export async function runDiagnostic({ targetRps = 25, requireApprovedEnvironment = true } = {}) {
+  const timestamp = shellSafeTimestamp();
+  const slotId = `diagnostic-S0-rps-${targetRps}-${timestamp}`;
+  return runExperiment({
+    runId: `${slotId}-attempt-1`,
+    slotId,
+    attempt: 1,
+    phase: 'diagnostic',
+    stateName: PROTOCOL.calibration.state,
+    targetRps,
+    kind: 'diagnostic',
+    requireApprovedEnvironment,
+  });
+}
+
 function loadFrozenConfig() {
   const frozenPath = path.join(OUTPUT_DIR, 'calibration', 'frozen-config.json');
-  const resultPath = path.join(OUTPUT_DIR, 'calibration', 'result.json');
-  if (!fs.existsSync(frozenPath) || !fs.existsSync(resultPath)) {
+  if (!fs.existsSync(frozenPath)) {
     throw new Error('Frozen calibration configuration is missing; run calibration successfully first.');
   }
   const frozen = loadJson(frozenPath);
+  const resultPath = path.resolve(OUTPUT_DIR, frozen.source_result_path ?? 'calibration/result.json');
+  if (!fs.existsSync(resultPath)) {
+    throw new Error('The frozen calibration result referenced by the configuration is missing.');
+  }
   const result = loadJson(resultPath);
   const resultHash = createHash('sha256').update(fs.readFileSync(resultPath)).digest('hex');
   const currentHash = computeConfigHash(frozen.selected_aggregate_rps, {
@@ -1206,7 +1528,14 @@ export async function runRepeatedPhase({ phase, resume = false }) {
 
   const completed = [];
   for (const entry of plan) {
-    const attempt = nextAttempt(phase, entry.slotId);
+    const expectedIdentity = expectedRunIdentity({
+      phase,
+      stateName: entry.stateName,
+      targetRps: frozen.selected_aggregate_rps,
+      kind: 'formal',
+      fixtureManifest: ensureFixture().manifest,
+    });
+    const attempt = nextAttempt(phase, entry.slotId, expectedIdentity);
     if (attempt.skip) {
       console.log(`Skipping completed ${phase} slot ${entry.slotId} (${attempt.previous.run_id}).`);
       completed.push(attempt.previous);

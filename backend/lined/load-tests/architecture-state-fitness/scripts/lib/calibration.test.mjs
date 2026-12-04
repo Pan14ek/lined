@@ -95,23 +95,61 @@ test('arrival schedule rejects imbalance, boundary extras, missing requests, and
   assert.equal(endpointArrivalCountSustained(11, 10), false);
 });
 
-test('resume reuses valid evidence only when the configuration hash matches', () => {
-  const latest = {
-    attempt: 3,
+test('resume reuses completed evidence only when every run identity field matches', () => {
+  const identity = {
+    phase: 'pilot',
+    target_rps: 20,
     config_hash: 'frozen-config-a',
-    validity: 'valid',
+    state: 'S0',
+    state_commit_sha: 's0-sha',
+    backend_image_reference: 'lined-architecture-state:s0-sha',
+    fixture_checksum: 'fixture-a',
+    fixture_reference_checksum: 'fixture-a',
+    request_sequence_sha256: 'sequence-a',
+    run_kind: 'formal',
+    scheduled_arrival_seconds: 300,
+    boundary_policy: {
+      warmup_seconds: 120,
+      measurement_seconds: 300,
+      request_timeout_ms: 4000,
+      graceful_drain_seconds: 5,
+    },
   };
+  const latest = { ...identity, attempt: 3, validity: 'valid' };
 
-  assert.deepEqual(nextAttemptPlan(latest, 'frozen-config-a'), {
+  const unscopedPlan = nextAttemptPlan(latest);
+  assert.equal(unscopedPlan.attempt, 4);
+  assert.equal(unscopedPlan.skip, undefined);
+
+  assert.deepEqual(nextAttemptPlan(latest, identity), {
     attempt: 3,
     previous: latest,
     skip: true,
   });
-  assert.deepEqual(nextAttemptPlan(latest, 'frozen-config-b'), {
-    attempt: 4,
-    previous: latest,
-    repeatReason: 'configuration_changed: prior valid evidence used config frozen-config-a',
-  });
+
+  const alteredIdentity = [
+    ['target_rps', 25],
+    ['config_hash', 'frozen-config-b'],
+    ['state', 'S1'],
+    ['state_commit_sha', 's1-sha'],
+    ['backend_image_reference', 'lined-architecture-state:s1-sha'],
+    ['fixture_checksum', 'fixture-b'],
+    ['fixture_reference_checksum', 'fixture-b'],
+    ['request_sequence_sha256', 'sequence-b'],
+    ['run_kind', 'smoke'],
+    ['scheduled_arrival_seconds', 301],
+    ['boundary_policy', { ...identity.boundary_policy, request_timeout_ms: 5000 }],
+  ];
+
+  for (const [field, value] of alteredIdentity) {
+    const previous = { ...latest, [field]: value };
+    const plan = nextAttemptPlan(previous, identity);
+
+    assert.equal(plan.attempt, 4, `${field} mismatch must create a new attempt`);
+    assert.equal(plan.previous, previous);
+    assert.match(plan.repeatReason, /evidence_mismatch/);
+    assert.equal(plan.skip, undefined);
+  }
 });
 
 test('resume retries invalid evidence even when the configuration hash matches', () => {
@@ -122,7 +160,7 @@ test('resume retries invalid evidence even when the configuration hash matches',
     failure_reason: 'generator schedule was not sustained',
   };
 
-  assert.deepEqual(nextAttemptPlan(latest, 'frozen-config-a'), {
+  assert.deepEqual(nextAttemptPlan(latest, { config_hash: 'frozen-config-a' }), {
     attempt: 3,
     previous: latest,
     repeatReason: 'invalid: generator schedule was not sustained',

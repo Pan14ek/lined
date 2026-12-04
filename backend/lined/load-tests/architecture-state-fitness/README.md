@@ -53,6 +53,8 @@ node scripts/validate.mjs           # re-validate + recompute checksum without r
 node scripts/stop-backend.mjs       # stop the temporary host-side backend (see "Local environment isolation")
 node scripts/reset.mjs              # truncate fixture tables, ready for regeneration
 node scripts/reset.mjs --full       # also remove the dedicated container + volume
+node scripts/experiment.mjs diagnose --rps 25
+node scripts/experiment.mjs calibrate --amendment A1 [--resume]
 ```
 
 `node --test scripts/lib/*.test.mjs` runs the unit tests for the JWT helper (the only nontrivial
@@ -622,12 +624,31 @@ tested candidate passing the fixed Task 03 thresholds, writes
 rate; 400 RPS is reported as the highest tested passing rate when all candidates pass, never as a
 maximum-capacity result.
 
+`diagnose --rps 25` is an explicitly non-scientific S0 diagnostic. It uses the formal warmup,
+measurement duration, endpoint mix, timeout, fixture, and container limits to reproduce the
+failure while capturing PostgreSQL activity/wait events, representative `EXPLAIN (ANALYZE,
+BUFFERS)` plans, and timestamp-bounded backend/PostgreSQL logs. Its manifest is marked
+`diagnostic_only` and `scientific_measurement: false`; it is never considered a calibration
+candidate.
+
+The owner-approved Task 03 amendment A1 adds aggregate rates 1, 2, 5, 10, 15, and 20 RPS. Run it
+with `calibrate --amendment A1`; it keeps the original five-rate
+`output/calibration/result.json` unchanged and writes separate runs under
+`output/runs/calibration-amendment-A1/` and a combined selection record at
+`output/calibration/amendments/A1/result.json`. A1 retains the original 120-second warmup,
+300-second measurement, 50/50 endpoint split, 4,000 ms request timeout, fixture, resource limits,
+and every acceptance threshold. The amendment does not relax a criterion. See the linked
+[S0 calibration failure analysis](../../docs/research/experiment/architecture-state-fitness/s0-calibration-failure-analysis.md)
+for original evidence and diagnostic findings.
+
 Each endpoint scenario preallocates 1,024 VUs and caps at 1,024 VUs. This covers the 800
 simultaneous requests per endpoint implied by the maximum 200-RPS endpoint rate and four-second
 request timeout, with headroom to prevent arrival ticks from being lost while VUs are allocated.
-The VU budget is part of the configuration hash. Resume reuses only valid evidence whose hash
-matches the current configuration; a changed VU budget causes a new attempt and preserves the old
-manifest as evidence.
+The VU budget is part of the configuration hash. Resume reuses a valid run only when its full run
+identity matches the current request: aggregate rate, configuration hash, architecture state and
+source commit, image reference, fixture checksums, request-sequence hash, run kind, scheduled
+duration, and measurement boundary policy. A mismatch creates a new attempt and preserves the
+previous manifest and raw streams as evidence.
 
 `repeated --phase pilot` schedules five independent S0 runs. `repeated --phase main` schedules five
 blocks in the fixed order S0, S1, S2, S3, for twenty main runs. Both require a successful frozen
@@ -684,7 +705,8 @@ run remain null with a reason; they are not replaced with zero.
 
 The raw evidence is sufficient for Task 04 to compute x1/x2 from the tagged measured
 `endpoint_response_duration_ms` observations and x3 from the backend/database CPU deltas and
-successful request count. This PR does not aggregate five-run medians, calculate x4/x5, implement
+successful request count. When a run has zero successful requests, x3 is undefined, never zero.
+This PR does not aggregate five-run medians, calculate x4/x5, implement
 pilot variability limits, or compute Task 05 fitness scores.
 
 ### Validation status and limitations

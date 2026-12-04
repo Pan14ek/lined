@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import {
   buildAllImages,
+  runCalibrationAmendment,
   runCalibration,
+  runDiagnostic,
   runRepeatedPhase,
   runSmoke,
 } from './lib/runner.mjs';
@@ -33,6 +35,8 @@ function usage() {
   node scripts/experiment.mjs smoke --all
   node scripts/experiment.mjs smoke --state S0,S1,S2,S3
   node scripts/experiment.mjs calibrate [--resume]
+  node scripts/experiment.mjs calibrate --amendment A1 [--resume]
+  node scripts/experiment.mjs diagnose [--rps 25]
   node scripts/experiment.mjs repeated --phase pilot [--resume]
   node scripts/experiment.mjs repeated --phase main [--resume]
 
@@ -54,11 +58,20 @@ async function main() {
     return;
   }
   if (command === 'calibrate') {
-    const result = await runCalibration({ resume: flags.switches.has('resume') });
+    const amendment = flags.values.get('amendment');
+    const result = amendment
+      ? await runCalibrationAmendment({ amendment, resume: flags.switches.has('resume') })
+      : await runCalibration({ resume: flags.switches.has('resume') });
     console.log(JSON.stringify(result, null, 2));
     if (result.selected_aggregate_rps === null) {
       process.exitCode = 2;
     }
+    return;
+  }
+  if (command === 'diagnose') {
+    const targetRps = Number(flags.values.get('rps') ?? 25);
+    const result = await runDiagnostic({ targetRps });
+    console.log(JSON.stringify(result, null, 2));
     return;
   }
   if (command === 'repeated') {

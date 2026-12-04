@@ -37,6 +37,13 @@
       "dropped_iterations_max": 0
     }
   },
+  "calibration_amendments": {
+    "A1": {
+      "owner_approval": "Explicit approval recorded in the Task 03 thread on 2026-12-04",
+      "aggregate_rates_rps": [1, 2, 5, 10, 15, 20],
+      "protocol": "Same Task 03 formal calibration warmup, measurement duration, endpoint mix, timeout, dataset, resource limits, and acceptance thresholds."
+    }
+  },
   "smoke": {
     "aggregate_rate_rps": 1,
     "warmup_seconds": 10,

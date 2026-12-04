@@ -39,19 +39,25 @@ export function endpointArrivalCountSustained(actual, expected) {
   return Number.isInteger(actual) && Number.isInteger(expected) && actual === expected;
 }
 
-/** Reuses valid run evidence only when its configuration matches the requested one. */
-export function nextAttemptPlan(latest, expectedConfigHash = null) {
+/** Plans reuse only when every field in the expected run identity matches. */
+export function nextAttemptPlan(latest, expectedIdentity = null) {
   if (!latest) {
     return { attempt: 1, previous: null };
   }
-  const configurationMatches = expectedConfigHash === null
-    || latest.config_hash === expectedConfigHash;
-  if (latest.validity === 'valid' && configurationMatches) {
+  const expectedFields = expectedIdentity && typeof expectedIdentity === 'object'
+    ? Object.entries(expectedIdentity)
+    : [];
+  const mismatchedFields = expectedFields.length === 0
+    ? ['expected_run_identity']
+    : expectedFields
+      .filter(([field, expected]) => JSON.stringify(latest[field]) !== JSON.stringify(expected))
+      .map(([field]) => field);
+  if (latest.validity === 'valid' && mismatchedFields.length === 0) {
     return { attempt: latest.attempt, previous: latest, skip: true };
   }
   const repeatReason = latest.validity !== 'valid'
     ? `${latest.validity}: ${latest.failure_reason ?? 'incomplete evidence'}`
-    : `configuration_changed: prior valid evidence used config ${latest.config_hash}`;
+    : `evidence_mismatch: ${mismatchedFields.join(', ')}`;
   return {
     attempt: latest.attempt + 1,
     previous: latest,
