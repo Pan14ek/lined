@@ -39,6 +39,19 @@ export function endpointArrivalCountSustained(actual, expected) {
   return Number.isInteger(actual) && Number.isInteger(expected) && actual === expected;
 }
 
+/** Blocks overwriting a completed result; configuration changes need a named amendment/version. */
+export function assertCalibrationResultResumable(existingResult, resume) {
+  if (existingResult?.complete) {
+    throw new Error(
+      'A completed calibration result is immutable; --resume cannot rewrite it. '
+        + 'Use an explicitly identified amendment/version for changed configuration.',
+    );
+  }
+  if (existingResult && !resume) {
+    throw new Error('An incomplete calibration result exists. Use --resume to continue it.');
+  }
+}
+
 /** Plans reuse only when every field in the expected run identity matches. */
 export function nextAttemptPlan(latest, expectedIdentity = null) {
   if (!latest) {
@@ -62,6 +75,7 @@ export function nextAttemptPlan(latest, expectedIdentity = null) {
     attempt: latest.attempt + 1,
     previous: latest,
     repeatReason,
+    mismatched_fields: mismatchedFields,
   };
 }
 

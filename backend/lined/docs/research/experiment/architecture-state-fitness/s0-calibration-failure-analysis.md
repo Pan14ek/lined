@@ -156,6 +156,9 @@ original result without editing it. Its separate combined result is written to
 `output/runs/calibration-amendment-A1/`. The original result file's SHA-256 before and after A1
 was `de9029305054256b589b42057d04150c177cee8a71b9ae2c1e94248b78dfe90e`; A1 records the same
 hash as its `original_result_sha256`.
+The original `runCalibration()` path now rejects `--resume` for a completed result, and rejects
+same-phase evidence whose run identity differs from the current configuration. A changed
+configuration therefore needs a new, explicitly named amendment/version.
 
 All six A1 candidates completed with exact offered request counts, zero dropped iterations, and
 `validity: valid`. Validity means the measurements are complete and interpretable; it does not

@@ -15,6 +15,7 @@ import {
 import { run } from './db.mjs';
 import {
   arrivalScheduleSustained,
+  assertCalibrationResultResumable,
   calibrationCandidatePasses,
   endpointArrivalCountSustained,
   nextAttemptPlan,
@@ -1213,6 +1214,12 @@ function nextAttempt(phase, slotId, expectedIdentity) {
   return nextAttemptPlan(latestValidAttempt(phase, slotId), expectedIdentity);
 }
 
+export function assertCalibrationResultFileResumable(resultsPath, resume) {
+  const existingResult = fs.existsSync(resultsPath) ? loadJson(resultsPath) : null;
+  assertCalibrationResultResumable(existingResult, resume);
+  return existingResult;
+}
+
 function assertCalibrationCandidate(manifest) {
   if (manifest.validity !== 'valid') {
     throw new Error(`Calibration run ${manifest.run_id} is ${manifest.validity}: ${manifest.failure_reason}`);
@@ -1223,15 +1230,11 @@ export async function runCalibration({ resume = false, requireApprovedEnvironmen
   ensureOutputDirectory();
   const resultsPath = path.join(OUTPUT_DIR, 'calibration', 'result.json');
   fs.mkdirSync(path.dirname(resultsPath), { recursive: true, mode: 0o700 });
-  const existingResult = fs.existsSync(resultsPath) ? loadJson(resultsPath) : null;
-  if (existingResult?.complete && !resume) {
-    throw new Error('A complete calibration result already exists. Use --resume to reuse its valid candidate evidence.');
-  }
+  assertCalibrationResultFileResumable(resultsPath, resume);
 
-  const candidates = [];
-  for (const rate of PROTOCOL.calibration.aggregate_rates_rps) {
+  const fixture = ensureFixture().manifest;
+  const runPlan = PROTOCOL.calibration.aggregate_rates_rps.map((rate) => {
     const slotId = `calibration-S0-rps-${rate}`;
-    const fixture = ensureFixture().manifest;
     const expectedIdentity = expectedRunIdentity({
       phase: 'calibration',
       stateName: PROTOCOL.calibration.state,
@@ -1239,7 +1242,19 @@ export async function runCalibration({ resume = false, requireApprovedEnvironmen
       kind: 'formal',
       fixtureManifest: fixture,
     });
-    const attempt = nextAttempt('calibration', slotId, expectedIdentity);
+    return { rate, slotId, attempt: nextAttempt('calibration', slotId, expectedIdentity) };
+  });
+  const mismatchedRun = runPlan.find(({ attempt }) => attempt.mismatched_fields?.length > 0);
+  if (mismatchedRun) {
+    throw new Error(
+      `Calibration evidence for ${mismatchedRun.rate} RPS uses a different configuration `
+        + `(${mismatchedRun.attempt.mismatched_fields.join(', ')}). Preserve it and use a new, `
+        + 'explicitly identified --amendment <id>.',
+    );
+  }
+
+  const candidates = [];
+  for (const { rate, slotId, attempt } of runPlan) {
     let manifest = attempt.previous;
     if (attempt.skip) {
       console.log(`Reusing valid calibration evidence for ${rate} RPS (${manifest.run_id}).`);
@@ -1285,6 +1300,7 @@ export async function runCalibration({ resume = false, requireApprovedEnvironmen
       : (selectedRate === 400 ? '400_is_highest_tested_passing_rate_not_system_maximum' : 'highest_tested_passing_rate'),
     generated_at_utc: new Date().toISOString(),
   };
+  assertCalibrationResultFileResumable(resultsPath, resume);
   writeJson(resultsPath, result);
   if (!complete) {
     throw new Error('Calibration evidence is incomplete. Existing run evidence was retained; rerun with --resume.');
@@ -1365,17 +1381,29 @@ export async function runCalibrationAmendment({
     throw new Error(`Calibration amendment ${amendment} has prior evidence; use --resume to continue without replacing runs.`);
   }
 
-  const candidates = [];
-  for (const rate of amendmentProtocol.aggregate_rates_rps) {
+  const fixture = ensureFixture().manifest;
+  const runPlan = amendmentProtocol.aggregate_rates_rps.map((rate) => {
     const slotId = `calibration-${amendment}-S0-rps-${rate}`;
     const expectedIdentity = expectedRunIdentity({
       phase,
       stateName: PROTOCOL.calibration.state,
       targetRps: rate,
       kind: 'formal',
-      fixtureManifest: ensureFixture().manifest,
+      fixtureManifest: fixture,
     });
-    const attempt = nextAttempt(phase, slotId, expectedIdentity);
+    return { rate, slotId, attempt: nextAttempt(phase, slotId, expectedIdentity) };
+  });
+  const mismatchedRun = runPlan.find(({ attempt }) => attempt.mismatched_fields?.length > 0);
+  if (mismatchedRun) {
+    throw new Error(
+      `Amendment ${amendment} evidence for ${mismatchedRun.rate} RPS uses a different `
+        + `configuration (${mismatchedRun.attempt.mismatched_fields.join(', ')}). Preserve it `
+        + 'and use a new amendment id.',
+    );
+  }
+
+  const candidates = [];
+  for (const { rate, slotId, attempt } of runPlan) {
     let manifest = attempt.previous;
     if (attempt.skip) {
       console.log(`Reusing valid ${amendment} calibration evidence for ${rate} RPS (${manifest.run_id}).`);

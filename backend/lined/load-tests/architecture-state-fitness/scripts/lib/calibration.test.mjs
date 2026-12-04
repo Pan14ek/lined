@@ -164,6 +164,7 @@ test('resume retries invalid evidence even when the configuration hash matches',
     attempt: 3,
     previous: latest,
     repeatReason: 'invalid: generator schedule was not sustained',
+    mismatched_fields: [],
   });
 });
 

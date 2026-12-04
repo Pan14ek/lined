@@ -622,7 +622,10 @@ tested candidate passing the fixed Task 03 thresholds, writes
 `output/calibration/result.json`, and freezes the chosen rate and configuration hash in
 `output/calibration/frozen-config.json`. If no rate passes, the result is retained with no frozen
 rate; 400 RPS is reported as the highest tested passing rate when all candidates pass, never as a
-maximum-capacity result.
+maximum-capacity result. `--resume` is limited to an incomplete calibration under the same run
+identity. A completed original result is immutable and cannot be rewritten with `--resume`. If the
+configuration or protocol changes, or prior calibration evidence has a different identity, start
+a new explicitly named amendment/version; the original result and its raw evidence stay intact.
 
 `diagnose --rps 25` is an explicitly non-scientific S0 diagnostic. It uses the formal warmup,
 measurement duration, endpoint mix, timeout, fixture, and container limits to reproduce the
