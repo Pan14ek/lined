@@ -3,6 +3,20 @@
 Use one pull request per task. Use the `experiment/` branch prefix for all
 scientific experiment work.
 
+## Architecture-state fitness experiment
+
+For the controlled S0–S3 architecture-state evaluation, use the specifications below on `experiment/architecture-state-fitness`. Implementation PRs target this integration branch. This study does not extend the existing adaptive runtime/Pareto experiment. The specifications define scope and dependencies; durable implementation tracking remains in the repository issue tracker.
+
+| Specification | Dependencies |
+|---|---|
+| [01 — Architecture states](architecture-state-fitness/01-architecture-states.md) | None |
+| [02 — Test-data generator](architecture-state-fitness/02-test-data-generator.md) | None |
+| [03 — k6 load scenarios](architecture-state-fitness/03-k6-load-scenarios.md) | 01, 02 |
+| [04 — Metrics collection](architecture-state-fitness/04-metrics-collection.md) | 01, 02, 03 |
+| [05 — Fitness evaluation](architecture-state-fitness/05-fitness-evaluation.md) | 04 |
+
+## Existing experiment roadmap
+
 | Branch name                                 | Type | Domain                 | Implemented           | Name                                      | Detailed description                                                                  | What should we expect as a final work                                               |
 |---------------------------------------------|------|------------------------|-----------------------|-------------------------------------------|---------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
 | feature/auth-security-foundation | Task | Authentication security | Yes | Spring Security foundation | Add standard resource-server infrastructure, stateless default-deny policy, explicit public routes, and Problem Details-compatible errors; no custom JWT filter. Detailed SDD task: [AUTH-SEC-01](../../product/authentication/authentication-security-tasks.md#auth-sec-01-spring-security-foundation). | Private APIs are protected by default and security errors are stable. |

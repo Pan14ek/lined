@@ -1,0 +1,50 @@
+# 04 — Automated measurement and evidence collection
+
+Status: approved experimental design; implementation pending.
+
+## Objective
+
+Collect the same five architecture metrics from each state: two response-time metrics, successful-request resource cost, failed-request rate, and maximum method-level cyclomatic complexity. Use [03](03-k6-load-scenarios.md) for the fixed protocol. Keep observed values, provenance and diagnostics separate from fitness scores.
+
+## Metric contract
+
+| ID | Quality characteristic | Metric | Unit/direction |
+|---|---|---|---|
+| x1 | Performance efficiency | Conflict endpoint P95 response time | ms, lower is better |
+| x2 | Performance efficiency | Free-slot endpoint P95 response time | ms, lower is better |
+| x3 | Performance efficiency | Backend + DB CPU time per successful request | ms CPU/request, lower is better |
+| x4 | Reliability | Failed request rate (both endpoints) | %, lower is better |
+| x5 | Maintainability | Maximum method-level cyclomatic complexity in affected components | count, lower is better |
+
+### Dynamic metrics (x1–x4)
+
+- x1/x2: extract the 95th percentile of tagged k6 HTTP request duration separately for each operation during the measured phase. Use the same k6 timing definition and percentile calculation throughout. Include all observed measured HTTP attempts with available duration, including failed attempts; retain missing/timeout counts. Do not average endpoint P95s or use the warmup.
+- x3: read cumulative CPU usage counters for the backend and PostgreSQL containers (Docker Engine stats cumulative CPU usage or equivalent documented cgroup counter). Convert to seconds and compute `1000 * (ΔCPU_backend_seconds + ΔCPU_db_seconds) / successful_request_count`. Use aligned counters and request counts for the measured window; record the exact boundary and in-flight request policy. This measures CPU time, not wall time or average CPU percentage. If no successful requests or counters are unavailable, the value is undefined, not zero. Verify container identity/counter monotonicity. For calibration mean utilization of each container is `ΔCPU_seconds / (allocated_cores * elapsed_seconds)`.
+- x4: `100 * failed_attempts / attempted_requests`. A successful request must have expected HTTP status and pass the agreed response check; network failures, timeouts or unexpected responses from the system count as failures. Record authentication/fixture failures separately as invalid-run evidence, not as valid architecture degradation. Track unscheduled/dropped iterations separately; they were not HTTP attempts. Do not hide overload or treat dropped work as a successful request.
+- Keep the CPU counters, counts and raw endpoint timings/summary, explicit units, and timestamps available for reproduction. Use one consistent policy for warmup, drain and in-flight requests across all versions, as specified in task 03.
+
+### Static metric (x5)
+
+Use [Checkstyle CyclomaticComplexity](https://checkstyle.org/checks/metrics/cyclomaticcomplexity.html) with an experiment-specific, measurement-only configuration (do not change product quality gates). Pin tool version and counting options. Analyze the fixed scope `EventConflictAnalyzer.java` and `EventServiceImpl.java`, including methods introduced within these classes. Restrict the task-01 treatment to these classes so scope is comparable. Collect actual complexity for every method, for example by configuring a separate reporting run to emit values at a deliberately low reporting threshold and parsing its output; validate the configuration and method selection against known test examples. Constructors/initializers are not methods for this metric. Take the maximum, not the count of violations or mean. Record per-method results and the scope for every source snapshot. Default Checkstyle maximum 10 is the agreed acceptance reference, not a necessary ISO limit. Check the deterministic result against each repeated state.
+
+### Diagnostics (not additional fitness metrics)
+
+Retain actual rate and mix, dropped iterations, VUs, per-container CPU utilization, memory, container health, SQL busy-retrieval query count and failure classification. They support validity and interpretation; they do not enter F.
+
+## Output contract
+
+Provide a machine-readable run table (CSV or JSON), using consistent fields:
+
+- `run_id, phase, state, state_commit_sha, image_id, fixture_checksum, config_hash, target_rps, measurement_start_utc, measurement_end_utc`.
+- `x1_ms, x2_ms, x3_cpu_ms_per_success, x4_error_pct, x5_complexity`.
+- `attempted_requests, successful_requests, failed_requests, dropped_iterations, backend_cpu_delta_s, db_cpu_delta_s`, per-endpoint counts and observed arrival rate, diagnostics and paths to raw evidence.
+- `validity, invalid_reason`, tool versions, run order and relevant environment metadata. Use explicit null/missing indicators rather than fabricated zeros; preserve invalid runs and any evidence of genuine overload.
+
+Separate calibration, pilot and main records. The pilot sample consists of five valid S0 runs, and each main sample contains five valid comparable runs per state, or an explicit incomplete/noncomparable report. Preserve raw run-level data; for main-state summaries compute each dynamic metric's median of its five per-run values, not a P95 pooled across runs; static metric is the deterministic value. Retain min/max/range as descriptive variability. Do not use MAD or claim statistical significance. The pilot-derived thresholds and all score computations are in [05](05-fitness-evaluation.md).
+
+## Acceptance criteria
+
+- A repeatable command collects all five values, their raw evidence and provenance with explicit units and measurement scope.
+- Correctness tests cover percentile input/tag separation, CPU unit conversion and zero denominator, percentage versus fraction, per-method complexity extraction, and missing/invalid records.
+- Input manifests match the approved state, data and workload; failures are preserved rather than silently discarded.
+- The resulting validated table can be consumed by [05](05-fitness-evaluation.md) without manual copying or invented values.
