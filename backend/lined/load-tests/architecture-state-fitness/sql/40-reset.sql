@@ -6,10 +6,17 @@
 -- shared, development, staging or production database by accident.
 --
 -- TRUNCATE ... CASCADE on `users` removes every fixture-generated row
--- transitively (lobbies, lobby_members, events, billing_accounts, tasks,
--- notifications, auth sessions, user_roles, etc.) while leaving the
--- Flyway-seeded reference data (roles, billing_plans, billing_prices,
--- feature_flags) untouched, ready for an immediate regeneration.
+-- transitively (lobbies, lobby_members, events, billing_accounts,
+-- billing_subscriptions, tasks, notifications, auth sessions, user_roles,
+-- etc.) while leaving the Flyway-seeded reference data (roles, billing_plans,
+-- billing_prices, feature_flags) untouched, ready for an immediate
+-- regeneration.
+--
+-- Callers (scripts/reset.mjs) additionally verify, at the Docker level, that
+-- the container being targeted actually carries this experiment's own
+-- `com.docker.compose.project` label before this file is ever copied in or
+-- run, so a stale or reused container name can never cause a destructive
+-- reset to land on the wrong container.
 --
 -- RESTART IDENTITY is required: the generator assumes fresh IDENTITY columns
 -- starting at 1 (user id 1..10000, lobby id 1..1000, ...) for its deterministic

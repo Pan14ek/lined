@@ -21,7 +21,11 @@ function base64url(input) {
  * @param {number} options.userId positive fixture user id (JWT subject)
  * @param {string} options.secretBase64 base64-encoded signing key (LINED_JWT_SECRET)
  * @param {string} [options.issuer] must match lined.security.jwt.issuer ("lined")
- * @param {string} [options.audience] must match lined.security.jwt.audience ("lined-api")
+ * @param {string} [options.audience] a single audience value matching
+ *   lined.security.jwt.audience ("lined-api"). Pass a plain string, not an array: this function
+ *   itself wraps it into the one-element `aud` list JwtTokenService produces (see the `aud:
+ *   [audience]` line below) -- passing an array here would nest it instead, e.g. `aud:
+ *   [['lined-api']]`, which the real SecurityConfig audience validator would reject.
  * @param {number} [options.ttlSeconds] token lifetime; defaults to 900s (PT15M)
  * @param {() => number} [options.now] clock override for tests
  * @returns {string} compact HS256 JWT

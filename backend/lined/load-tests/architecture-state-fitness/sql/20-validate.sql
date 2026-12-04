@@ -10,6 +10,9 @@ DECLARE
   lobby_count bigint;
   member_count bigint;
   event_count bigint;
+  role_count bigint;
+  billing_account_count bigint;
+  subscription_count bigint;
   bad_count bigint;
 BEGIN
   SELECT count(*) INTO user_count FROM users WHERE id BETWEEN 1 AND 10000;
@@ -60,6 +63,63 @@ BEGIN
     RAISE EXCEPTION '% users belong to more than one fixture lobby', bad_count;
   END IF;
 
+  -- Every fixture user must have exactly one ROLE_USER grant.
+  SELECT count(*) INTO role_count FROM user_roles ur
+  JOIN roles r ON r.id = ur.role_id
+  WHERE ur.user_id BETWEEN 1 AND 10000 AND r.name = 'ROLE_USER';
+  IF role_count <> 10000 THEN
+    RAISE EXCEPTION 'Expected 10000 ROLE_USER grants for fixture users, found %', role_count;
+  END IF;
+
+  SELECT count(*) INTO bad_count FROM (
+    SELECT ur.user_id FROM user_roles ur
+    JOIN roles r ON r.id = ur.role_id
+    WHERE ur.user_id BETWEEN 1 AND 10000 AND r.name = 'ROLE_USER'
+    GROUP BY ur.user_id
+    HAVING count(*) <> 1
+  ) x;
+  IF bad_count <> 0 THEN
+    RAISE EXCEPTION '% fixture users do not have exactly one ROLE_USER grant', bad_count;
+  END IF;
+
+  -- Every fixture user must have exactly one ACTIVE/PERSONAL billing account.
+  SELECT count(*) INTO billing_account_count FROM billing_accounts
+  WHERE owner_user_id BETWEEN 1 AND 10000 AND type = 'PERSONAL' AND status = 'ACTIVE';
+  IF billing_account_count <> 10000 THEN
+    RAISE EXCEPTION
+      'Expected 10000 ACTIVE/PERSONAL fixture billing accounts, found %', billing_account_count;
+  END IF;
+
+  -- Entitlements: every lobby owner must have exactly one currently-ACTIVE PRO subscription, or
+  -- EntitlementService would resolve the owner to FREE (lobbyMembersMax = 4) -- inconsistent with
+  -- every fixture lobby's 10 members. "Currently" is checked dynamically against the real
+  -- wall-clock NOW(), matching EffectivePlanResolver.grantsPaidAccess's own
+  -- `current_period_end.isAfter(now)` check, not against the fixture's fictional event window.
+  SELECT count(*) INTO subscription_count FROM billing_subscriptions bs
+  JOIN billing_accounts ba ON ba.id = bs.billing_account_id
+  JOIN lobbies l ON l.owner_id = ba.owner_user_id
+  WHERE l.id BETWEEN 1 AND 1000
+    AND bs.plan_code = 'PRO'
+    AND bs.status = 'ACTIVE'
+    AND bs.current_period_end > NOW();
+  IF subscription_count <> 1000 THEN
+    RAISE EXCEPTION
+      'Expected 1000 lobby owners with a currently-ACTIVE PRO subscription, found %',
+      subscription_count;
+  END IF;
+
+  SELECT count(*) INTO bad_count FROM (
+    SELECT l.id FROM lobbies l
+    JOIN billing_accounts ba ON ba.owner_user_id = l.owner_id
+    JOIN billing_subscriptions bs ON bs.billing_account_id = ba.id
+    WHERE l.id BETWEEN 1 AND 1000
+    GROUP BY l.id
+    HAVING count(*) <> 1
+  ) x;
+  IF bad_count <> 0 THEN
+    RAISE EXCEPTION '% lobby owners do not have exactly one billing_subscriptions row', bad_count;
+  END IF;
+
   SELECT count(*) INTO event_count FROM events WHERE owner_id BETWEEN 1 AND 10000;
   IF event_count <> 500000 THEN
     RAISE EXCEPTION 'Expected 500000 fixture events, found %', event_count;
@@ -84,6 +144,24 @@ BEGIN
          OR end_at > TIMESTAMPTZ '2026-01-08T00:00:00Z');
   IF bad_count <> 0 THEN
     RAISE EXCEPTION '% fixture events have an invalid or out-of-window start/end', bad_count;
+  END IF;
+
+  -- Temporal distribution: each fixture user's events must actually spread across the window,
+  -- not cluster in one narrow band (the bug this dataset previously had -- see
+  -- README.md "Temporal distribution"). Require every user's own earliest-to-latest event span
+  -- to cover at least 5 of the window's 7 days (432,000s); the 24,192s-per-pair slot design
+  -- guarantees every user's 25 pairs span nearly the full 604,800s window, so this is a wide,
+  -- safe margin against a regression back to a narrow-band formula.
+  SELECT count(*) INTO bad_count FROM (
+    SELECT owner_id
+    FROM events
+    WHERE owner_id BETWEEN 1 AND 10000
+    GROUP BY owner_id
+    HAVING extract(epoch FROM (max(end_at) - min(start_at))) < 432000
+  ) x;
+  IF bad_count <> 0 THEN
+    RAISE EXCEPTION
+      '% fixture users have events concentrated in under 5 of the 7 window days', bad_count;
   END IF;
 
   -- Every event owner must be a member of the event's own lobby.
@@ -120,8 +198,10 @@ BEGIN
   END IF;
 
   RAISE NOTICE
-    'VALIDATION PASSED: % users, % lobbies, % memberships, % events',
-    user_count, lobby_count, member_count, event_count;
+    'VALIDATION PASSED: % users, % lobbies, % memberships, % events, % role grants, '
+    '% billing accounts, % active PRO subscriptions',
+    user_count, lobby_count, member_count, event_count, role_count, billing_account_count,
+    subscription_count;
 END
 $$;
 
@@ -132,4 +212,7 @@ SELECT
   (SELECT count(*) FROM events WHERE owner_id BETWEEN 1 AND 10000
      AND visibility = 'SHARED') AS shared_events,
   (SELECT count(*) FROM billing_accounts WHERE owner_user_id BETWEEN 1 AND 10000) AS billing_rows,
-  (SELECT count(*) FROM user_roles WHERE user_id BETWEEN 1 AND 10000) AS role_rows;
+  (SELECT count(*) FROM user_roles WHERE user_id BETWEEN 1 AND 10000) AS role_rows,
+  (SELECT count(*) FROM billing_subscriptions bs
+     JOIN billing_accounts ba ON ba.id = bs.billing_account_id
+     WHERE ba.owner_user_id BETWEEN 1 AND 10000) AS subscription_rows;

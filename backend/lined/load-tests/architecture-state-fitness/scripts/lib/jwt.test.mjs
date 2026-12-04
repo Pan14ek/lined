@@ -37,6 +37,12 @@ describe('mintAccessToken', () => {
     const { payload } = verifyAccessToken(token, SECRET);
     assert.equal(payload.exp - payload.iat, 60);
   });
+
+  it('wraps a single string audience into a one-element list, not a nested array', () => {
+    const token = mintAccessToken({ userId: 1, secretBase64: SECRET, audience: 'custom-aud' });
+    const { payload } = verifyAccessToken(token, SECRET);
+    assert.deepEqual(payload.aud, ['custom-aud']);
+  });
 });
 
 describe('verifyAccessToken', () => {

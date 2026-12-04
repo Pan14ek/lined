@@ -18,12 +18,15 @@ import { promisify } from 'node:util';
 import {
   composeUp,
   copySqlIntoContainer,
+  hasExistingDataset,
   HARNESS_DIR,
   OUTPUT_DIR,
   runSqlFile,
   runSqlInline,
 } from './lib/db.mjs';
-import { startBackend, waitForHealthy, BACKEND_BASE_URL, LOG_FILE } from './lib/backend.mjs';
+import {
+  startBackend, waitForHealthy, isHealthy, BACKEND_BASE_URL, LOG_FILE,
+} from './lib/backend.mjs';
 import { generateLocalSecret } from './lib/jwt.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -91,6 +94,24 @@ async function main() {
 
   console.log('[1/6] Starting dedicated Postgres container...');
   await composeUp();
+
+  if (await hasExistingDataset()) {
+    throw new Error(
+      'A fixture dataset is already present in the dedicated database. Run scripts/reset.mjs ' +
+        'first, or scripts/validate.mjs to re-check/re-verify the existing dataset without ' +
+        'regenerating it. Refusing to proceed so this never overwrites secrets.local.json or ' +
+        'starts a competing backend process while real fixture data already exists.',
+    );
+  }
+  if (await isHealthy()) {
+    throw new Error(
+      `Something is already answering healthily at ${BACKEND_BASE_URL}/actuator/health -- ` +
+        'likely a backend this harness started in a previous run that was not stopped cleanly. ' +
+        'Run scripts/stop-backend.mjs first. Refusing to proceed so this never starts a second, ' +
+        'competing backend process with freshly (re)generated secrets the running one does ' +
+        'not have.',
+    );
+  }
 
   console.log('[2/6] Generating ephemeral local-only secrets (never committed)...');
   const secrets = {

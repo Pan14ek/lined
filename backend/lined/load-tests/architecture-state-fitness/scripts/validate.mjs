@@ -4,6 +4,12 @@
 // is compared against the one recorded at generation time -- this is the reproducibility check
 // requested by Task 02 ("the same seed and configuration produce the same canonical checksum").
 //
+// A missing reference manifest never silently counts as a pass: reproducibility literally
+// cannot be checked without something to compare against, so this exits nonzero with an
+// explicit "UNVERIFIED" status rather than exiting 0 as if nothing were wrong.
+//
+// Exit codes: 0 = MATCH, 1 = MISMATCH, 2 = UNVERIFIED (no reference manifest to compare against).
+//
 // Usage: node scripts/validate.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,7 +45,12 @@ async function main() {
       process.exitCode = 1;
     }
   } else {
-    console.log('(no workload-manifest.json found to compare against)');
+    console.error(
+      'REPRODUCIBILITY: UNVERIFIED -- no output/workload-manifest.json found to compare ' +
+        'against. Run scripts/generate.mjs at least once to produce a reference manifest, ' +
+        'then re-run this script to actually verify reproducibility.',
+    );
+    process.exitCode = 2;
   }
 }
 

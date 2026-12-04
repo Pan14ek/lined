@@ -89,6 +89,69 @@ export async function copySqlIntoContainer() {
 }
 
 /**
+ * Verifies, at the Docker level (not just by name), that {@link CONTAINER_NAME} is actually a
+ * container this harness's own `docker-compose.yml` created -- i.e. it carries the
+ * `com.docker.compose.project` label for {@link PROJECT_NAME}. Container *names* are not unique
+ * across time (a stale container from an unrelated run, or a name reused by a different compose
+ * project, could otherwise exist under the same name), so every destructive operation
+ * (sql/40-reset.sql, `docker compose down -v`) calls this first and refuses to proceed if the
+ * label does not match, rather than trusting the name alone.
+ *
+ * @throws {Error} when the container does not exist, or exists but is not labeled as belonging
+ *   to this harness's compose project
+ */
+export async function assertManagedContainer() {
+  let label;
+  try {
+    label = await run('docker', [
+      'inspect', '-f', '{{index .Config.Labels "com.docker.compose.project"}}', CONTAINER_NAME,
+    ]);
+  } catch {
+    throw new Error(
+      `Container "${CONTAINER_NAME}" does not exist -- nothing to reset. ` +
+        'Run scripts/generate.mjs first.',
+    );
+  }
+  if (label !== PROJECT_NAME) {
+    throw new Error(
+      `Refusing destructive reset: container "${CONTAINER_NAME}" is not labeled as belonging ` +
+        `to compose project "${PROJECT_NAME}" (found "${label}"). This container name may have ` +
+        'been reused by an unrelated process; resolve the name collision by hand before ' +
+        'retrying -- this harness never resets a container it cannot positively identify as ' +
+        'its own.',
+    );
+  }
+}
+
+/**
+ * Checks, directly against the dedicated database (no backend/HTTP round trip), whether a
+ * fixture dataset is already present. Returns false both when the database has not been
+ * migrated yet (the `users` table does not exist -- i.e. no backend has ever started against
+ * it) and when it has been migrated but is empty (e.g. immediately after scripts/reset.mjs).
+ *
+ * @returns {Promise<boolean>}
+ */
+export async function hasExistingDataset() {
+  if (!(await isContainerRunning())) {
+    return false;
+  }
+  try {
+    const out = await runSqlInline(
+      "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'users') "
+        + 'AS has_table;',
+      { tuplesOnly: true },
+    );
+    if (out.trim() !== 't') {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  const countOut = await runSqlInline('SELECT count(*) FROM users;', { tuplesOnly: true });
+  return Number(countOut.trim()) > 0;
+}
+
+/**
  * Runs one SQL file (already copied into the container) in its own transaction and returns
  * combined stdout (including RAISE NOTICE output and any result rows, tuples-only is NOT set so
  * callers get normal psql tabular output for diagnostics).

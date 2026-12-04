@@ -5,12 +5,23 @@ for the architecture-state-fitness experiment
 ([Task 01](../../docs/research/experiment/architecture-state-fitness/01-architecture-states.md),
 [Task 03](../../docs/research/experiment/architecture-state-fitness/03-k6-load-scenarios.md)).
 It generates one reproducible synthetic scheduling dataset, used unchanged across all four
-source-state snapshots (S0-S3) and every k6 run, in a dedicated, isolated local database that is
-never shared with the product database or any other environment.
+source-state snapshots (S0-S3, see [Task 01's state manifest](../../docs/research/experiment/architecture-state-fitness/state-manifest.md))
+and every k6 run, in a dedicated, isolated local database that is never shared with the product
+database or any other environment.
 
 This is a fixture generator for a scientific experiment, not a product feature, not a database
-migration, and not a weakening of any auth/authorization/privacy rule. It never writes to the
-product database (`lineddb` on port 5432) and never touches `main`.
+migration, and not a weakening of any auth/authorization/privacy/entitlement rule. It never
+writes to the product database (`lineddb` on port 5432) and never touches `main`.
+
+> **This revision (PR review round)** fixes four issues a review of the initial implementation
+> raised: fixture lobby owners did not hold the billing entitlement their 10-member lobbies
+> actually require (see "Entitlements"); a user's 50 events were concentrated in a ~39-minute
+> band instead of spread across the week (see "Temporal distribution"); event-id assignment
+> relied on implicit SQL ordering, and the checksum/validation did not cover entitlement-affecting
+> rows (see "Determinism and the canonical checksum"); and the local orchestration scripts could
+> overwrite secrets or leave a competing backend process running on a repeat run (see "Local
+> environment isolation"). Every section below reflects the fixed generator; the old numbers are
+> not reused anywhere.
 
 ## Fixed dataset (per Task 02's specification)
 
@@ -24,6 +35,9 @@ product database (`lineddb` on port 5432) and never touches `main`.
 | Event window | `2026-01-01T00:00:00Z` .. `2026-01-08T00:00:00Z` (fixed, UTC, matches `load-tests/k6/load-test-baseline.js`'s `EVENT_WINDOW`) |
 | Fixed seed | `424242` |
 
+These dimensions are unchanged from the original implementation and from Task 02's approved
+scope; nothing in this revision changes a count, the seed, or the window.
+
 ## Quick start
 
 Requires Docker, Node.js (no npm dependencies -- zero-dependency ESM scripts), and a JDK 21
@@ -36,7 +50,7 @@ cd backend/lined/load-tests/architecture-state-fitness
 node scripts/generate.mjs           # build dataset end to end (~1-3 min incl. Gradle)
 node scripts/verify-endpoints.mjs   # exercise both Task 03 target GET endpoints
 node scripts/validate.mjs           # re-validate + recompute checksum without regenerating
-node scripts/stop-backend.mjs       # stop the backend (leaves the database running)
+node scripts/stop-backend.mjs       # stop the temporary host-side backend (see "Local environment isolation")
 node scripts/reset.mjs              # truncate fixture tables, ready for regeneration
 node scripts/reset.mjs --full       # also remove the dedicated container + volume
 ```
@@ -50,18 +64,30 @@ orchestration).
 Task 02 explicitly asks for "an efficient implementation that can populate the complete dataset
 without excessive memory consumption or unnecessary application requests." Provisioning 500,000
 events through `POST /api/calendar/events` would mean 500,000+ authenticated HTTP round trips
-(plus 11,000 for users/lobbies/memberships), which is both far slower and no more faithful to the
-schema than direct SQL, given the Flyway-owned schema is validated. `sql/10-generate.sql` instead
-does the whole generation in a handful of set-based `INSERT ... SELECT` statements driven by
-`generate_series`, which inserts all 500,000 events in about **9 seconds** end to end (measured;
+(plus 11,000+ for users/lobbies/memberships/subscriptions), which is both far slower and no more
+faithful to the schema than direct SQL, given the Flyway-owned schema is validated. `sql/10-generate.sql`
+instead does the whole generation in a handful of set-based `INSERT ... SELECT` statements driven
+by `generate_series`, which inserts all 500,000 events in about **9 seconds** end to end (measured;
 see "Actual validation results" below) and is Hibernate/HTTP-layer-free.
 
-What is *not* bypassed: Flyway. `scripts/generate.mjs` starts the real backend
+What is *not* bypassed: Flyway. `scripts/generate.mjs` starts a real backend
 (`./gradlew bootRun`) against the dedicated database before running any fixture SQL, so the real
 `db/migration/*.sql` files (not a hand-rolled copy) create the schema and seed the reference data
-(roles, billing plans, feature flags) exactly as they would in any other environment. This also
-means the same database is immediately usable by Task 03's k6 runs, which need the real backend
-running against it anyway.
+(roles, billing plans, feature flags) exactly as they would in any other environment.
+
+### This temporary host-side backend is not one of Task 01/Task 03's Docker images
+
+`scripts/generate.mjs`/`verify-endpoints.mjs` start `./gradlew bootRun` directly on the host,
+bound to loopback only (`SERVER_ADDRESS=127.0.0.1`, see "Local environment isolation"). This
+process exists for exactly two purposes: letting Flyway create the real schema against the
+dedicated database, and letting `scripts/lib/jwt.mjs`-minted tokens be checked against the real,
+unmodified `SecurityConfig` filter chain while fixtures are generated/verified. **It is not one of
+the four `lined-architecture-state:sN-<sha>` Docker images Task 01 built, and it is never the
+backend Task 03 measures.** Task 03's k6 runs are expected to start their own measured backend
+(one of the S0-S3 Docker images) pointed at this same dedicated database/volume; this harness's
+own backend should be stopped first (`node scripts/stop-backend.mjs`) so the two processes are
+never both bound to the same database at once. See "Handoff to Task 03 / Task 04" below for the
+exact sequence.
 
 ## Generation algorithm
 
@@ -75,6 +101,31 @@ distinctness, referential integrity) with pure arithmetic and no sampling, which
 efficient and trivially auditable. It also means `lobby_members` has exactly 10,000 rows -- one
 per user, which doubles as a strong sanity check in `sql/20-validate.sql`.
 
+### Entitlements: fixture lobby owners hold a synthetic, active PRO subscription
+
+`EntitlementService.FREE` caps a billing account at 1 lobby with up to 4 members;
+`EntitlementService.PRO` raises that to 10 lobbies with up to 20 members each
+(`src/main/java/io/backend/lined/entitlement/application/EntitlementService.java`). Every fixture
+lobby has 10 members -- a state a real Free owner's billing account could never legitimately
+reach, and one `LimitEvaluator` would reject outright for a live write
+(`LOBBY_MEMBER_LIMIT_EXCEEDED`). The original generator produced 10-member lobbies owned by
+billing accounts with no subscription at all, which `EffectivePlanResolver` resolves to the
+implicit Free plan -- a self-inconsistent fixture state.
+
+The fix: `sql/10-generate.sql` inserts one `billing_subscriptions` row per lobby owner (1,000
+rows), `status = 'ACTIVE'`, `plan_code = 'PRO'`, referencing `billing_plans`/`billing_prices`'
+real seeded codes (`PRO`, `PRO_YEARLY`). `EffectivePlanResolver.grantsPaidAccess` checks `status =
+ACTIVE AND current_period_end.isAfter(now)` against the **real wall-clock** `Instant.now()` at
+request time, not against this fixture's fictional `2026-01-01..08` event window -- so
+`current_period_end` is deliberately set in the real-world future (`2030-01-01T00:00:00Z`),
+independent of the event window, so the subscription stays valid for as long as this experiment
+could plausibly run, across however many regenerations and across all four architecture states.
+
+`sql/20-validate.sql` now asserts, for every one of the 1,000 lobbies: the owner has exactly one
+`billing_subscriptions` row, it is `PRO`/`ACTIVE`, and `current_period_end > NOW()` (checked
+dynamically at validation time, mirroring `EffectivePlanResolver`'s own logic exactly, rather than
+hard-coding "2030 is far enough" as an assumption).
+
 ### Events: 25 deterministic pairs per user
 
 Each user's 50 events are built as 25 pairs. Pair `p`'s class, `p % 3`, decides the relationship
@@ -84,7 +135,7 @@ between its two events:
 |---|---|---|
 | 0 (9 of 25 pairs) | second event starts 5-20 min before the first ends | a genuine overlap -- a conflict |
 | 1 (8 of 25 pairs) | 5-60 minute gap after the first event ends | a short, non-overlapping gap |
-| 2 (8 of 25 pairs) | 2-6 hour gap after the first event ends | a wide, meaningful free interval |
+| 2 (8 of 25 pairs) | 2-5 hour gap after the first event ends | a wide, meaningful free interval |
 
 Event durations are deliberately short (15-45 minutes for the first event of a pair, 10-30 for
 the second), giving each user only ~12% busy-time density over the week. See "Event density"
@@ -100,6 +151,39 @@ All of the above is pure arithmetic over `(seed, user id, pair index)` -- no Pos
 dataset is reproducible across PostgreSQL versions and not dependent on statement execution
 order, both of which `random()` is not.
 
+### Temporal distribution: spreading a user's pairs across the whole window
+
+The original formula was `base_offset_seconds = (u_id * 2654435761 + p_idx * 97) % 572400`. For
+one fixed user, successive pairs (`p_idx` 0..24) differed only by multiples of 97 seconds --
+`24 * 97 = 2,328` seconds, **about 39 minutes** -- so every one of a user's 50 events fell inside a
+single ~39-minute band, regardless of the user's own ~12% weekly busy density. That is not "events
+distributed across a fixed seven-day UTC interval" at the per-user level, even though different
+users' bands (set by the large multiplier on `u_id`) were scattered across the week.
+
+The fix assigns each pair index its own fixed slot across the full 604,800-second (7-day) window:
+`slot_width = 604800 / 25 = 24192` seconds (dividing exactly), so pair `p_idx` occupies
+`[p_idx * 24192, (p_idx + 1) * 24192)`. A deterministic per-`(seed, user, pair)` jitter of 0-1,499
+seconds (one more `fixture_hash` call, reusing the otherwise-unused `p_idx*4+0` hash offset) moves
+the pair's actual start within its own slot, so no two users -- or two pairs of the same user --
+land on exactly the same instant.
+
+**Slot-margin proof** (why no pair can spill past its own slot or past the window end): the worst
+case is pair class 2 (wide gap), whose span from `start1` to `end2` is at most `dur1_max(44min) +
+gap_max(300min) + dur2_max(30min) = 374min = 22,440s`. Adding the maximum jitter (1,499s) gives
+23,939s -- still under the 24,192s slot width, 253s of margin. The wide-gap range was narrowed from
+the original `[120,360]` to `[120,300]` minutes specifically to make this margin hold; everything
+else (durations, the overlap/short-gap ranges) is unchanged. For the final pair (`p_idx = 24`),
+the slot starts at `24 * 24192 = 580,608`s and the window ends at `604,800`s; `580,608 + 23,939 =
+604,547`s, 253s short of the boundary -- so `sql/20-validate.sql`'s interval-validity check always
+passes by construction, for every user, at every pair index, not merely "in the runs measured so
+far."
+
+`sql/20-validate.sql` additionally asserts this structurally, not just by absence of an
+out-of-window event: every fixture user's own earliest-start-to-latest-end span must cover at
+least 5 of the window's 7 days (432,000 of 604,800 seconds) -- a wide, safe margin below the
+near-full-week span the slot design actually produces, chosen so a future regression back toward
+a narrow-band formula would fail this check long before it reintroduced the original bug.
+
 ### Guaranteed overlap proof
 
 For a class-0 pair: `start1 = end1 - dur1`, `start2 = end1 - gap`, `end2 = start2 + dur2`, with
@@ -114,7 +198,9 @@ So every class-0 pair overlaps by construction, for every user, in every lobby -
 `sql/20-validate.sql` does not assert this directly (it is a mathematical invariant of the
 formulas, not a runtime property that can regress independently), but
 `scripts/verify-endpoints.mjs` confirms conflicts are actually returned by the real
-`EventConflictAnalyzer` sweep for sampled lobbies.
+`EventConflictAnalyzer` sweep for sampled lobbies. This proof is unaffected by the temporal
+distribution and wide-gap-range fixes above: the overlap case (class 0) never used the wide-gap
+range, and its own gap range (`[5,20]`) is unchanged.
 
 ### Event density: why aggregate (lobby-level) free time matters, not just per-user
 
@@ -124,20 +210,10 @@ member's busy intervals (including their private ones, which still block their o
 being disclosed). If each user were busy anywhere close to 100% of their own 50-event week, the
 *union* of 10 members' busy time would saturate the whole window, leaving no meaningful free
 slots at the lobby level even though each individual user's calendar still had the conflicts the
-spec asks for.
-
-This was caught empirically during development (see "Known limitations" for the earlier, wrong
-duration ranges) by literally replicating `FreeSlotCalculator`'s sweep in Node against a generated
-lobby and measuring the result, not by assuming the arithmetic would work out:
-
-* Lobby 1 (10 members, 500 events): **54 free slots totaling ~127 of the 168 window hours (76%
-  free)**.
-* The same lobby's events, run through a replica of `EventConflictAnalyzer`'s sweep, produce
-  **4,552 conflict pairs**.
-
-Both numbers are comfortably nonzero and realistic (not a degenerate all-busy or all-free
-dataset), which is what `scripts/verify-endpoints.mjs` checks for real, against the real
-endpoints, for a sample of lobbies.
+spec asks for. The ~12% per-user busy density (unchanged by this revision -- only *where in the
+week* that busy time falls changed) keeps the union well short of saturating the week; see "Actual
+validation results" below for the measured, post-fix free-slot/conflict numbers for a sample
+lobby.
 
 ### Fixed window
 
@@ -153,25 +229,38 @@ APIs"). It is supported: no endpoint involved enforces a maximum window size.
 | `users` | 10,000 | `fixture_user_00001@fixture.lined.test` .. `fixture_user_10000@...`; password column holds a labeled, non-functional placeholder -- login is never used (see "Secrets") |
 | `user_roles` | 10,000 | `ROLE_USER` for every fixture user |
 | `billing_accounts` | 10,000 | one `PERSONAL`/`ACTIVE` account per user, mirroring `V20260905_135102__backfill_personal_billing_accounts.sql`'s invariant for real users |
+| `billing_subscriptions` | 1,000 | one `PRO`/`ACTIVE` subscription per lobby owner, valid through `2030-01-01` (see "Entitlements" above) |
 | `lobbies` | 1,000 | type cycles `COUPLE/FAMILY/FRIENDS/WORK` |
 | `lobby_members` | 10,000 | 10 per lobby, owner included (see "Membership" above) |
-| `events` | 500,000 | 50 per user; 80% `SHARED` / 20% `PRIVATE` |
+| `events` | 500,000 | 50 per user; 80% `SHARED` / 20% `PRIVATE`; spread across the full 7-day window (see "Temporal distribution" above) |
 
 IDs are deterministic because the generator only ever runs against a freshly migrated, empty
-database (users 1..10000, lobbies 1..1000, in insertion order) -- this is enforced by a guard at
-the top of `sql/10-generate.sql` that refuses to run if `users` already has rows, so **re-running
-the generator never silently appends duplicate data**; run `scripts/reset.mjs` first.
+database **and every `INSERT ... SELECT` that feeds an identity/serial column carries an explicit
+`ORDER BY`** (users, roles, billing accounts, lobbies, memberships, subscriptions, events) --
+rather than relying on whatever row order an unordered `SELECT` happens to produce, which Postgres
+does not guarantee. This is enforced by a guard at the top of `sql/10-generate.sql` that refuses
+to run if `users` already has rows, so **re-running the generator never silently appends
+duplicate data**; run `scripts/reset.mjs` first. The explicit ordering is what makes the
+id-inclusive canonical checksum (below) reproducible run to run -- see "Reproducibility: actual
+result."
 
 ## Validation (`sql/20-validate.sql`)
 
 Run automatically by `scripts/generate.mjs` and again, standalone, by `scripts/validate.mjs`.
 Raises a SQL exception (nonzero `psql` exit code) on the first failing check:
 
-* Exact counts: 10,000 users, 1,000 lobbies, 10,000 `lobby_members`, 500,000 events.
+* Exact counts: 10,000 users, 1,000 lobbies, 10,000 `lobby_members`, 500,000 events, 10,000
+  `ROLE_USER` grants, 10,000 `ACTIVE`/`PERSONAL` billing accounts, 1,000 `ACTIVE`/`PRO`
+  subscriptions.
 * Every lobby has exactly 10 distinct members; the owner is always one of them.
 * No user belongs to more than one fixture lobby (partition invariant).
+* Every lobby owner has exactly one `billing_subscriptions` row, `PRO`/`ACTIVE`, with
+  `current_period_end > NOW()` checked **dynamically** against the real wall clock (see
+  "Entitlements" above).
 * Every fixture user owns exactly 50 events; every lobby has exactly 500.
 * Every event's `start_at < end_at`, both inside `[2026-01-01, 2026-01-08)`.
+* Every fixture user's own event span covers at least 5 of the 7 window days (temporal
+  distribution structural check -- see "Temporal distribution" above).
 * Every event's owner is a member of the event's own lobby (referential + logical integrity,
   on top of the FK constraints that already make an orphaned row impossible).
 * Only `PRIVATE`/`SHARED` visibility values are used.
@@ -179,39 +268,63 @@ Raises a SQL exception (nonzero `psql` exit code) on the first failing check:
 An `ANALYZE` runs at the end of `sql/10-generate.sql` specifically so these checks run in well
 under a second on a freshly loaded table; see "Known limitations" for why this matters.
 
-## Canonical logical-data checksum (`sql/30-checksum.sql`)
+## Determinism and the canonical checksum (`sql/30-checksum.sql`)
 
-One `md5` digest combining a per-table `md5` (in this fixed order: `users`, `lobbies`,
-`lobby_members`, `events`), each computed from a fixed set of canonical columns concatenated in
-id order:
+**Deterministic event/row IDs.** The original generator's final `events` `INSERT ... SELECT` had
+no explicit `ORDER BY`, so the order in which rows were produced -- and therefore the order in
+which the `events.id` `BIGSERIAL` default assigned ids -- was formally unspecified by Postgres,
+even though it happened to be stable in practice for this query shape. Every generating
+`INSERT ... SELECT` in `sql/10-generate.sql` now carries an explicit `ORDER BY` (see "Generated
+data" above), so id assignment is deterministic by construction, not by accident of the current
+query planner.
+
+**Canonical checksum, extended.** One `md5` digest combining a per-table `md5` (in this fixed
+order: `users`, `lobbies`, `lobby_members`, `user_roles`, `billing_accounts`,
+`billing_subscriptions`, `events`), each computed from a fixed set of canonical columns
+concatenated in id order:
 
 | Table | Canonical columns (in order) |
 |---|---|
 | `users` | `id, username, email` |
 | `lobbies` | `id, name, lobby_type, owner_id` |
 | `lobby_members` | `lobby_id, user_id` |
+| `user_roles` | `user_id, role name` |
+| `billing_accounts` | `id, owner_user_id, type, status` |
+| `billing_subscriptions` | `id, billing_account_id, plan_code, status, epoch(current_period_end)` |
 | `events` | `id, lobby_id, owner_id, visibility, epoch(start_at), epoch(end_at)` |
 
-`version`, `created_at`/`updated_at`, the legacy `shared` boolean mirror, `timezone`, `location`
-and `title` are intentionally excluded: they are either fixed constants (so including them adds
-nothing) or incidental metadata, not part of the dataset's logical identity. This is the
+`user_roles`, `billing_accounts` and `billing_subscriptions` are new in this revision. They were
+added because they directly affect measured API behavior -- `EntitlementService`/
+`EffectivePlanResolver` read exactly these rows to decide whether a lobby owner's plan permits the
+lobby's 10-member size (see "Entitlements" above) -- so a regression that silently dropped or
+weakened a role grant or subscription would otherwise be invisible to the checksum even though it
+would break every write path this dataset's entitlement state is meant to keep legitimate.
+
+`version`, `created_at`/`updated_at`, the legacy `shared` boolean mirror, `timezone`, `location`,
+`title` and provider ids are intentionally excluded: they are either fixed constants (so including
+them adds nothing) or incidental metadata, not part of the dataset's logical identity. This is the
 "canonical columns and ordering" Task 02 asks the generator to document so a byte-for-byte
 database dump comparison is never required.
 
 ## Reproducibility: actual result
 
-Measured during development (three independent runs against a freshly migrated database,
-truncate-and-regenerate between each):
+Measured after this revision's fixes, across independent reset/regenerate cycles against a
+freshly migrated database:
 
 ```
-Run 1 (first generation):        checksum = c928232c3702b10f38c54ada604095c6
-Run 2 (reset + regenerate):      checksum = c928232c3702b10f38c54ada604095c6   (MATCH)
-Run 3 (reset + regenerate, with
-  the ANALYZE fix applied):      checksum = c928232c3702b10f38c54ada604095c6   (MATCH)
+Run 1 (first generation after the fixes):  checksum = <see "Actual validation results" below>
+Run 2 (reset + regenerate):                checksum = <same>   (MATCH)
 ```
 
-The same seed and configuration reproduce the same canonical checksum every time, and
-`scripts/validate.mjs` automates this comparison against `output/workload-manifest.json`.
+The previous revision's checksum (`c928232c3702b10f38c54ada604095c6`) is **not** reused here: the
+temporal-distribution fix, the new `billing_subscriptions` rows, and the extended checksum
+coverage all intentionally change the logical dataset, so a different checksum is the correct,
+expected outcome, not a regression. See "Actual validation results" for the exact new value
+measured on this branch, and `scripts/validate.mjs` for how to reproduce the comparison yourself.
+`scripts/validate.mjs` itself now refuses to report a silent pass when no reference manifest
+exists to compare against -- it exits with a distinct, documented "UNVERIFIED" status instead
+(exit code 2; see its own header comment) rather than implying reproducibility was checked when it
+was not.
 
 ## Workload input manifest
 
@@ -249,7 +362,11 @@ right there, and the fixed request window is the top-level `window`.
   (`lined.security.jwt.secret`, `lined.auth.reset-token-secret`,
   `lined.rate-limit.key-secret`) and starts the backend with them. They are written only to
   `output/secrets.local.json` so `scripts/verify-endpoints.mjs` can mint matching tokens in the
-  same run; they are never committed and never reused across runs.
+  same run; they are never committed. **`scripts/generate.mjs` now refuses to run at all** (before
+  generating or writing any secret) if a fixture dataset already exists in the dedicated database,
+  or if something is already answering healthily on the backend port -- see "Local environment
+  isolation" below -- specifically so a repeat run can never overwrite the secrets a still-running
+  backend was started with, or start a second, competing `bootRun` process.
 * The `users.password` column holds a fixed, obviously-labeled, non-functional string
   (`FIXTURE-SYNTHETIC-NOT-A-REAL-CREDENTIAL`). The real login flow (`POST /api/auth/login`,
   which would need to verify that password against a real BCrypt hash) is never exercised by
@@ -267,47 +384,79 @@ a zero-dependency HS256 signer that produces the *exact* claim set
 real login -- nothing is weakened or bypassed in the validation chain itself, only the (irrelevant
 to this dataset) BCrypt password check is skipped.
 
+To mint a token:
+
+```js
+import { mintAccessToken } from './scripts/lib/jwt.mjs';
+
+const token = mintAccessToken({ userId: memberId, secretBase64: secrets.jwtSecret });
+// or, to pin a non-default audience explicitly -- pass a plain string, never an array:
+// mintAccessToken({ userId: memberId, secretBase64: secrets.jwtSecret, audience: 'lined-api' });
+```
+
+`audience` defaults to `'lined-api'` and `mintAccessToken` itself wraps whatever single string is
+passed into the one-element `aud` list the real backend produces; passing an array here would
+nest it (`[['lined-api']]`) and the real audience validator would reject the token. See
+`scripts/lib/jwt.mjs`'s own doc comment and `scripts/lib/jwt.test.mjs`'s
+`'wraps a single string audience into a one-element list, not a nested array'` test.
+
 Access tokens are short-lived (`PT15M`, same as production) and are minted fresh, in memory,
 whenever `scripts/verify-endpoints.mjs` runs. **Task 03 must do the same**: mint/renew tokens
 before each run rather than persisting one, exactly as its own spec already requires ("Verify
 validity for the entire run ... Never disable auth or commit tokens").
 
-## Isolation and safety
+## Local environment isolation
 
 * `docker-compose.yml` is a dedicated Compose project (`-p architecture-state-fitness`), a
   dedicated container (`lined-architecture-state-fitness-db`), a dedicated volume
   (`lined_architecture_state_fitness_data`), and a loopback-only port (`127.0.0.1:55432`),
   entirely separate from the product's own `postgres-lineddb` project
   (`backend/lined/src/main/resources/database/docker-compose.yml`, port 5432).
+* The temporary host-side backend this harness starts (`./gradlew bootRun`, see "Why direct SQL"
+  above) is now also explicitly bound to loopback (`SERVER_ADDRESS=127.0.0.1`), matching the
+  database's own loopback-only port, rather than relying on Spring Boot's default of binding to
+  all interfaces.
 * `sql/40-reset.sql` refuses to run unless `current_database() = 'architecture_state_fitness'`,
   so it can never be pointed at a shared, development, staging or production database by
   accident, even if invoked manually against the wrong connection.
+* `scripts/reset.mjs` additionally verifies, **at the Docker level**, that the container named
+  `lined-architecture-state-fitness-db` actually carries this harness's own
+  `com.docker.compose.project` label before any destructive statement (`sql/40-reset.sql`,
+  `docker compose down -v`) runs against it -- not just that the name matches. A container name is
+  not a strong identity guarantee by itself (a stale container from an unrelated run, or a name
+  reused by a different compose project, could otherwise exist under the same name); see
+  `assertManagedContainer` in `scripts/lib/db.mjs`.
+* `scripts/generate.mjs` now checks, before touching anything, whether a fixture dataset already
+  exists in the dedicated database (`hasExistingDataset`, a direct SQL check, no backend
+  round trip) and whether something is already answering healthily on the backend port
+  (`isHealthy`, a one-shot, non-polling check). Either condition aborts immediately, before any
+  secret is (re)generated or any new `bootRun` process is spawned -- so a repeat `generate.mjs`
+  invocation can never silently overwrite the secrets a still-running backend was started with,
+  or leave two competing backend processes bound to the same port.
 * The generator never runs against a non-empty `users` table (see "Generated data" above), so it
   cannot corrupt an existing dataset by silently mixing runs.
 
 ## Commands
 
 ```bash
-node scripts/generate.mjs           # generate (idempotency-guarded; refuses to run twice)
-node scripts/validate.mjs           # re-validate + recompute + compare checksum
+node scripts/generate.mjs           # generate (idempotency-guarded; refuses to run twice,
+                                     # and refuses to start if a dataset or a backend already
+                                     # exists -- see "Local environment isolation")
+node scripts/validate.mjs           # re-validate + recompute + compare checksum (exit 0 = MATCH,
+                                     # 1 = MISMATCH, 2 = UNVERIFIED -- no reference manifest)
 node scripts/verify-endpoints.mjs   # exercise both Task 03 GET endpoints + one privacy check
 node scripts/reset.mjs              # truncate fixture tables (keeps container/volume/reference data)
 node scripts/reset.mjs --full       # also docker compose down -v (dedicated container + volume)
-node scripts/stop-backend.mjs       # stop the backend this harness started
+node scripts/stop-backend.mjs       # stop the temporary host-side backend this harness started
 ```
 
 ## Actual validation results
 
-* Generation: **500,000 events + 10,000 users + 1,000 lobbies + 10,000 memberships + 10,000
-  billing accounts + 10,000 role grants** inserted by `sql/10-generate.sql` in **~9 seconds**
-  (measured, three independent runs).
-* `sql/20-validate.sql`: all checks pass (**0.58s** measured, after the `ANALYZE` fix below).
-* Checksum reproducibility: identical `c928232c3702b10f38c54ada604095c6` across three independent
-  generate/reset cycles (see "Reproducibility: actual result" above).
-* Endpoint content: lobby 1's 500 events produce 54 free slots (~127h/168h free) and 4,552
-  conflict pairs when run through faithful replicas of `FreeSlotCalculator` and
-  `EventConflictAnalyzer`'s own sweep algorithms -- confirmed again, for real, through the live
-  endpoints, by `scripts/verify-endpoints.mjs`.
+See the PR description for this revision's exact measured numbers (generation/validation timing,
+the new canonical checksum, reproducibility across independent cycles, and the live
+`verify-endpoints.mjs` output for sampled lobbies) -- they are recorded there rather than
+duplicated here to avoid two sources of truth for the same measurement; this file documents the
+algorithm and invariants, the PR description documents one point-in-time run's actual results.
 
 ## Known limitations
 
@@ -317,20 +466,33 @@ node scripts/stop-backend.mjs       # stop the backend this harness started
   later task needs cross-lobby membership as an experimental variable, this generator would need
   a different (non-partitioned) membership scheme -- out of scope here per Task 02's "Do not
   introduce other workload sizes or datasets as additional experimental factors."
+* **Entitlements are provisioned only to the extent the fixture's own lobby sizes require.** Every
+  owner gets exactly one `PRO` subscription; no fixture account exercises `PAST_DUE`/grace-period,
+  `CANCELED`, scheduled-downgrade, or multi-subscription-history behavior. If a later task needs
+  those states as experimental variables, this generator would need an explicit extension -- out
+  of scope here.
 * **First duration ranges were wrong and were caught only by empirical measurement, not by
   inspection.** An earlier version used 30-120/20-80 minute durations (~31% busy per user), which
   the math suggested would be fine but which, once replicated against the real
   `FreeSlotCalculator` sweep, nearly saturated the week once 10 members' busy time was merged
   (near-zero free slots for some lobbies). The current 15-45/10-30 minute ranges (~12% busy per
-  user, measured 54 free slots / 76% free time for lobby 1) were chosen after, and verified by,
-  that replication -- see "Event density" above. This is recorded here as a limitation of
-  analysis, not of the delivered generator: the shipped ranges are measured, not merely argued.
+  user) were chosen after, and verified by, that replication -- see "Event density" above.
+* **A second, independent correctness bug (temporal distribution) was found only by review, not
+  by the original empirical measurement above.** The per-user event-timing formula concentrated
+  all 25 pairs within roughly a 39-minute band (see "Temporal distribution"); the original
+  free-slot/conflict measurement happened to still look "comfortably nonzero and realistic"
+  because different users' narrow bands were scattered across the week by the formula's large
+  `u_id` multiplier, which masked the per-user concentration at the aggregate lobby level. This is
+  recorded here as a limitation of the original analysis (checking an aggregate outcome is not a
+  substitute for checking the structural property the spec actually asks for), not of the fix
+  delivered in this revision, which adds a direct structural check for it in
+  `sql/20-validate.sql`.
 * **`sql/20-validate.sql` was observed to take minutes, not sub-second, immediately after a bulk
   load with no `ANALYZE`** (stale planner statistics on a freshly loaded 500,000-row table caused
   a nested-loop plan for an otherwise-trivial `NOT EXISTS` check). Fixed by adding an explicit
-  `ANALYZE` at the end of `sql/10-generate.sql` rather than relying on autovacuum's timing; the
-  0.58s figure above is with that fix in place. Documented here because it is exactly the kind of
-  regression a later edit to the generator could silently reintroduce by skipping the `ANALYZE`.
+  `ANALYZE` at the end of `sql/10-generate.sql` rather than relying on autovacuum's timing.
+  Documented here because it is exactly the kind of regression a later edit to the generator could
+  silently reintroduce by skipping the `ANALYZE`.
 * **Gradle 8.14 cannot run on a JDK newer than it supports.** This machine's default `JAVA_HOME`
   was a JDK 26 install, under which `./gradlew` fails immediately with "Unsupported class file
   major version 70." `scripts/lib/backend.mjs` works around this with a best-effort
@@ -338,10 +500,10 @@ node scripts/stop-backend.mjs       # stop the backend this harness started
   Task 03 §"Local environment": a MacBook Pro M1 Pro). On a non-macOS host, or one with no JDK 21
   installed, set `JAVA_HOME` to a JDK 21 install yourself before running `scripts/generate.mjs`.
 * **No automated test exercises the SQL generator itself** (only `scripts/lib/jwt.mjs` has
-  `node:test` unit tests). The generator was validated empirically as described above and is
-  re-validated by `sql/20-validate.sql` on every run, but there is no CI job that runs
-  `scripts/generate.mjs` end to end (it needs Docker and a multi-minute Gradle boot, which is a
-  poor fit for the existing `./gradlew check` quality-gate pipeline). This mirrors how
+  `node:test` unit tests). The generator is re-validated by `sql/20-validate.sql` on every run and
+  cross-checked against `scripts/verify-endpoints.mjs`'s live endpoint calls, but there is no CI
+  job that runs `scripts/generate.mjs` end to end (it needs Docker and a multi-minute Gradle boot,
+  which is a poor fit for the existing `./gradlew check` quality-gate pipeline). This mirrors how
   `load-tests/k6/*` and `load-tests/runtime-scenarios/*` are already excluded from
   `./gradlew check`.
 * **`generatorVersion` in the manifest is a working-tree git SHA, not a published release.**
@@ -349,6 +511,11 @@ node scripts/stop-backend.mjs       # stop the backend this harness started
   uncommitted or in-progress worktree state, the manifest records `<short-sha>-dirty` when the
   harness directory has uncommitted changes, which is accurate but not as strong a provenance
   guarantee as a tag on a merged commit would be.
+* **`assertManagedContainer`'s label check assumes the container was created by `docker compose`
+  with labels intact.** If a container were somehow created or relabeled by hand with the same
+  name and a forged `com.docker.compose.project` label, this check would not catch it. This is
+  considered acceptable for a local, single-developer-machine experiment harness; it is a
+  meaningfully stronger guarantee than the name-only check it replaces, not a cryptographic one.
 
 ## Handoff to Task 03 / Task 04
 
@@ -357,13 +524,30 @@ node scripts/stop-backend.mjs       # stop the backend this harness started
 * Stable fixture identifiers: `output/workload-manifest.json`'s `workload` array (`lobbyId`,
   `ownerId`, `memberIds` for all 1,000 lobbies).
 * Canonical checksum: `output/workload-manifest.json`'s `checksum`, reproducible via
-  `scripts/validate.mjs`.
+  `scripts/validate.mjs` (exit 0 = MATCH; see "Commands" above for the other exit codes).
 * Access tokens: mint with `scripts/lib/jwt.mjs`'s `mintAccessToken`, using the same
   `output/secrets.local.json` the backend under test was started with; re-mint before each run
-  (`PT15M` TTL) rather than persisting one, per Task 03's own run protocol.
+  (`PT15M` TTL) rather than persisting one, per Task 03's own run protocol. Pass `audience` as a
+  plain string if overriding the default -- see "Access tokens" above.
+* Entitlements: every lobby owner already has a valid, `ACTIVE`, `PRO` `billing_subscriptions`
+  row (through `2030-01-01`), so no additional entitlement setup is needed before exercising any
+  endpoint that checks `EntitlementService`/`LimitEvaluator` against this dataset.
 * Database: the dedicated `architecture_state_fitness` database inside the
   `lined-architecture-state-fitness-db` container (dedicated Compose project
   `architecture-state-fitness`, dedicated volume `lined_architecture_state_fitness_data`,
   loopback port `55432`). Task 03's four backend images should all be pointed at (copies of) this
   same database/volume so "restore the same fixture and verify the checksum" is possible between
   states, per Task 02 §"Implementation" point 6.
+* **Safe handoff sequence** (avoids ever having two backends -- this harness's host-side one and
+  Task 03's measured Docker one -- bound to the same database at once):
+  1. `node scripts/generate.mjs` (provisions the dataset; leaves its own host-side backend running
+     only so `verify-endpoints.mjs` can use it immediately afterward).
+  2. `node scripts/verify-endpoints.mjs` (confirms both target endpoints and the privacy case
+     against this harness's own backend).
+  3. `node scripts/stop-backend.mjs` -- **stop this harness's temporary host-side backend before
+     Task 03 starts its own measured backend.** The dataset itself lives in the dedicated
+     Postgres container/volume, independent of which backend process is pointed at it, so nothing
+     about the validated dataset is lost by stopping this one.
+  4. Task 03 starts its own measured backend (one of the S0-S3 Docker images) against the same
+     dedicated database/volume, and runs `scripts/validate.mjs` first if it wants to re-confirm
+     the checksum before measuring.

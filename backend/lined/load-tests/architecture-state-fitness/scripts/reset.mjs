@@ -13,7 +13,9 @@
 // directory's docker-compose.yml -- never a shared, development, staging or production database.
 //
 // Usage: node scripts/reset.mjs [--full]
-import { composeDown, copySqlIntoContainer, isContainerRunning, runSqlFile } from './lib/db.mjs';
+import {
+  assertManagedContainer, composeDown, copySqlIntoContainer, isContainerRunning, runSqlFile,
+} from './lib/db.mjs';
 import { stopBackend } from './lib/backend.mjs';
 
 async function main() {
@@ -25,12 +27,18 @@ async function main() {
   if (!(await isContainerRunning())) {
     console.log('Dedicated container is not running; nothing to truncate.');
   } else {
+    // Verifies, at the Docker level, that this container actually carries this harness's own
+    // compose-project label -- not just that its name matches -- before any destructive
+    // statement runs against it (see assertManagedContainer's own docs for why name alone is
+    // not a safe enough identity check).
+    await assertManagedContainer();
     console.log('Truncating fixture data (sql/40-reset.sql)...');
     await copySqlIntoContainer();
     console.log(await runSqlFile('40-reset.sql'));
   }
 
   if (full) {
+    await assertManagedContainer();
     console.log('Removing dedicated container and volume (docker compose down -v)...');
     await composeDown(true);
   }

@@ -72,6 +72,12 @@ export async function startBackend(secrets) {
     // the caller's JAVA_HOME alone otherwise so this stays portable across machines.
     ...(java21Home ? { JAVA_HOME: java21Home } : {}),
     SERVER_PORT: String(BACKEND_PORT),
+    // This temporary host-side backend exists only so Flyway can create the real schema and so
+    // JWTs minted by scripts/lib/jwt.mjs can be checked against the real security filter chain
+    // while fixtures are provisioned/verified -- it is not one of Task 01's S0-S3 Docker images
+    // and is never the backend Task 03 measures. Binding it to loopback keeps it unreachable
+    // from outside this machine, matching the dedicated database's own loopback-only port.
+    SERVER_ADDRESS: '127.0.0.1',
     SPRING_DATASOURCE_URL:
       `jdbc:postgresql://127.0.0.1:${HOST_PORT}/${DB_NAME}?options=-c%20TimeZone=UTC`,
     SPRING_DATASOURCE_USERNAME: 'fixture',
@@ -93,6 +99,27 @@ export async function startBackend(secrets) {
   fs.closeSync(logFd);
   fs.writeFileSync(PID_FILE, String(child.pid));
   return child.pid;
+}
+
+/**
+ * One-shot (non-polling) health check, used before starting a new backend to detect a
+ * competing process already bound to {@link BACKEND_PORT} -- our own leftover from an unclean
+ * shutdown, or something unrelated -- so callers can refuse to start a second `bootRun` with
+ * freshly (re)generated secrets that process would not have.
+ *
+ * @returns {Promise<boolean>} true when something is already answering healthily
+ */
+export async function isHealthy() {
+  try {
+    const res = await fetch(`${BACKEND_BASE_URL}/actuator/health`);
+    if (!res.ok) {
+      return false;
+    }
+    const body = await res.json();
+    return body.status === 'UP';
+  } catch {
+    return false;
+  }
 }
 
 /**
