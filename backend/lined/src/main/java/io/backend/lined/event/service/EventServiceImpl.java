@@ -31,6 +31,8 @@ import io.backend.lined.user.domain.UserEntity;
 import io.backend.lined.user.domain.UserRepository;
 import jakarta.transaction.Transactional;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -236,7 +238,19 @@ public class EventServiceImpl implements EventService {
     var lobby = mustLobby(lobbyId);
     accessPolicy.ensureVisibleMember(lobby, currentUserId);
     var window = queryWindow(from, to);
-    var busyEvents = repo.findBusyForMemberIds(memberIds(lobby), window.start(), window.end());
+    Set<Long> distinctMemberIds = memberIds(lobby);
+    List<EventEntity> busyEvents = new ArrayList<>();
+    Set<Long> seenEventIds = new HashSet<>();
+    for (Long memberId : distinctMemberIds) {
+      var memberEvents = repo.findBusyForMemberIds(
+          Set.of(memberId), window.start(), window.end());
+      for (EventEntity event : memberEvents) {
+        if (seenEventIds.add(event.getId())) {
+          busyEvents.add(event);
+        }
+      }
+    }
+    busyEvents.sort(Comparator.comparing(EventEntity::getStartAt));
     return freeSlotCalculator.findFreeSlots(window, busyEvents);
   }
 

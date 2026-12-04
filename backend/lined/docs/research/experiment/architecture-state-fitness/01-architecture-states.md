@@ -1,12 +1,13 @@
 # 01 — Controlled architecture states
 
-Status: approved experimental design; implementation pending.
+Status: approved experimental design; Task 01 implementation is committed on
+`experiment/architecture-state-snapshots` and pending PR review.
 
 ## Objective and scope
 
 Create four source-code snapshots of the same scheduling system to evaluate how architecture-significant changes affect its quality characteristics under fixed operating conditions. This is an experiment for the architecture-state evaluation paper, not the existing adaptive runtime fitness experiment. The five specifications in this directory are the complete implementation scope.
 
-Use `experiment/architecture-state-fitness` as the integration branch. Create one implementation PR per specification, targeting that branch, not `main`. Record the actual source commit of each tested state and build a distinct backend image from it. The documentation baseline is `d396180565a85cf1e01fa518c4457ef91122195e`; record the actual S0 source SHA before implementation.
+Use `experiment/architecture-state-fitness` as the integration branch. Create one implementation PR per specification, targeting that branch, not `main`. Record the actual source commit of each tested state and build a distinct backend image from it. The documentation baseline is `d396180565a85cf1e01fa518c4457ef91122195e`; record the actual S0 source SHA before implementation. Task 01 implementation provenance, image identifiers, and reproduction commands are in the [state manifest](state-manifest.md).
 
 ## Controlled sequence
 

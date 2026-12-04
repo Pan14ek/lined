@@ -5,7 +5,7 @@ scientific experiment work.
 
 ## Architecture-state fitness experiment
 
-For the controlled S0–S3 architecture-state evaluation, use the specifications below on `experiment/architecture-state-fitness`. Implementation PRs target this integration branch. This study does not extend the existing adaptive runtime/Pareto experiment. The specifications define scope and dependencies; durable implementation tracking remains in the repository issue tracker.
+For the controlled S0–S3 architecture-state evaluation, use the specifications below on `experiment/architecture-state-fitness`. Implementation PRs target this integration branch. This study does not extend the existing adaptive runtime/Pareto experiment. The specifications define scope and dependencies; durable implementation tracking remains in the repository issue tracker. Task 01 source snapshots and build instructions are recorded in the [state manifest](architecture-state-fitness/state-manifest.md).
 
 | Specification | Dependencies |
 |---|---|
