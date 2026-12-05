@@ -1,0 +1,92 @@
+{
+  "protocol_version": "1.0",
+  "fixture_reference": {
+    "task_02_pull_request": 172,
+    "source": "https://github.com/Pan14ek/lined/pull/172",
+    "checksum": "d2a0ff52936d7fd4189cce62968926fc"
+  },
+  "fixture_window": {
+    "from": "2026-01-01T00:00:00Z",
+    "to": "2026-01-08T00:00:00Z"
+  },
+  "architecture_states": {
+    "S0": {
+      "commit": "bd5b81a58b2203a06877208dd8a51326b707845e",
+      "image": "lined-architecture-state:s0-bd5b81a"
+    },
+    "S1": {
+      "commit": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+      "image": "lined-architecture-state:s1-8c98e93"
+    },
+    "S2": {
+      "commit": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+      "image": "lined-architecture-state:s2-cdb9401"
+    },
+    "S3": {
+      "commit": "680e7c149166a70700421433c45531c53d2f7563",
+      "image": "lined-architecture-state:s3-680e7c1"
+    }
+  },
+  "calibration": {
+    "state": "S0",
+    "aggregate_rates_rps": [25, 50, 100, 200, 400],
+    "thresholds": {
+      "endpoint_p95_ms_max": 1000,
+      "failed_request_rate_pct_max": 1,
+      "mean_container_cpu_utilization_pct_max": 85,
+      "dropped_iterations_max": 0
+    }
+  },
+  "calibration_amendments": {
+    "A1": {
+      "owner_approval": "Explicit approval recorded in the Task 03 thread on 2026-12-04",
+      "aggregate_rates_rps": [1, 2, 5, 10, 15, 20],
+      "protocol": "Same Task 03 formal calibration warmup, measurement duration, endpoint mix, timeout, dataset, resource limits, and acceptance thresholds."
+    }
+  },
+  "smoke": {
+    "aggregate_rate_rps": 1,
+    "warmup_seconds": 10,
+    "measurement_seconds": 20,
+    "request_timeout_ms": 15000,
+    "graceful_drain_seconds": 15
+  },
+  "run_protocol": {
+    "warmup_seconds": 120,
+    "measurement_seconds": 300,
+    "graceful_drain_seconds": 5,
+    "http_timeout_ms": 4000,
+    "preallocated_vus_per_scenario": 1024,
+    "max_vus_per_scenario": 1024,
+    "pilot_runs_per_state": 5,
+    "main_runs_per_state": 5,
+    "main_state_order": ["S0", "S1", "S2", "S3"]
+  },
+  "resources": {
+    "backend": {"cpu_cores": 2, "memory_bytes": 3221225472},
+    "postgres": {"cpu_cores": 2, "memory_bytes": 3221225472},
+    "docker_desktop": {"cpu_cores": 10, "memory_bytes": 8214786048},
+    "host": {"model": "MacBook Pro, Apple M1 Pro", "cpu_cores": 10, "memory_bytes": 17179869184}
+  },
+  "runtime": {
+    "database_image": "postgres:16",
+    "java_version": "21",
+    "java_tool_options": "-XX:InitialRAMPercentage=25 -XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError",
+    "timezone": "UTC"
+  },
+  "request_contract": {
+    "conflicts": {
+      "method": "GET",
+      "path": "/api/calendar/conflicts",
+      "response": "non-empty array of conflict objects with first, second, overlapStart, overlapEnd"
+    },
+    "free_slots": {
+      "method": "GET",
+      "path": "/api/lobbies/{id}/free-slots",
+      "response": "non-empty array of slots with start and end"
+    },
+    "distribution": "50/50",
+    "requests_per_iteration": 1,
+    "expected_status": 200
+  }
+}

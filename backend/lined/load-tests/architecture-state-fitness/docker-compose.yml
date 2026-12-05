@@ -29,6 +29,44 @@ services:
       interval: 2s
       timeout: 3s
       retries: 60
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 3g
+
+  # Task 03's measured backend. The profile keeps Task 02 fixture-generation
+  # commands database-only. The runner sets BACKEND_IMAGE and the three local
+  # JWT/secrets values before enabling this profile.
+  backend-architecture-state-fitness:
+    image: ${BACKEND_IMAGE:-lined-architecture-state:unbuilt}
+    container_name: lined-architecture-state-fitness-backend
+    profiles: ["measured"]
+    restart: "no"
+    init: true
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8080"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-architecture-state-fitness:5432/architecture_state_fitness?options=-c%20TimeZone=UTC
+      SPRING_DATASOURCE_USERNAME: fixture
+      SPRING_DATASOURCE_PASSWORD: fixture-local-only
+      LINED_JWT_SECRET: ${LINED_JWT_SECRET:-}
+      LINED_PASSWORD_RESET_TOKEN_SECRET: ${LINED_PASSWORD_RESET_TOKEN_SECRET:-}
+      LINED_RATE_LIMIT_KEY_SECRET: ${LINED_RATE_LIMIT_KEY_SECRET:-}
+      LINED_MAIL_ENABLED: "false"
+      LINED_RATE_LIMIT_ENABLED: "false"
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=25 -XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
+      TZ: UTC
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres-architecture-state-fitness:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 3g
 
 volumes:
   # Dedicated volume, distinct from the product's `postgres_lined-data` volume.
