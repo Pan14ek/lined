@@ -1,0 +1,2253 @@
+{
+  "schema_version": "task05-fitness-evaluation-v1",
+  "status": "incomplete",
+  "validity": {
+    "task04_schema": "valid",
+    "formal_calibration": "approved",
+    "fixture_identity": "valid",
+    "pilot_evidence": "complete",
+    "main_evidence": "incomplete",
+    "validation_reasons": [
+      "main_state_not_complete:S2",
+      "main_state_not_complete:S3",
+      "main_states_have_incomparable_protocol_identities",
+      "S2_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid",
+      "S3_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid"
+    ]
+  },
+  "provenance": {
+    "input_path": "repository-relative: backend/lined/docs/research/experiment/architecture-state-fitness/main-results-artifacts/task04/metrics-collection.json",
+    "input_sha256": "50ccb699c54c45fd461bb8d0282560312ff16738ed43b7a14020713a80551518",
+    "task04_schema_version": "task04-metrics-collection-v1",
+    "task04_generated_at_utc": "2026-12-05T19:29:29.589Z",
+    "task04_artifacts_directory": "local Task03 output (gitignored)",
+    "calibration_decisions": {
+      "formal_run_gate": {
+        "approved": true,
+        "selected_aggregate_rps": 1,
+        "source": "calibration_amendment_a2",
+        "frozen_config_path": "local Task03 output (gitignored)/calibration/frozen-config.json",
+        "source_result_path": "local Task03 output (gitignored)/calibration/amendments/A2/result.json",
+        "source_result_sha256": "d4d85c66b0335959ed634ea5ff10e599ce09a350adb83a4da2ae306d643d6c31",
+        "validation_errors": []
+      },
+      "original": {
+        "available": true,
+        "result_path": "local Task03 output (gitignored)/calibration/result.json",
+        "complete": true,
+        "decision": "no_candidate_passed",
+        "selected_aggregate_rps": null,
+        "tested_rates_rps": [
+          25,
+          50,
+          100,
+          200,
+          400
+        ],
+        "candidate_count": 5
+      },
+      "amendments": [
+        {
+          "source": "calibration_amendment_a1",
+          "available": true,
+          "result_path": "local Task03 output (gitignored)/calibration/amendments/A1/result.json",
+          "complete": true,
+          "decision": "no_candidate_passed",
+          "selected_aggregate_rps": null,
+          "tested_rates_rps": [
+            1,
+            2,
+            5,
+            10,
+            15,
+            20,
+            25,
+            50,
+            100,
+            200,
+            400
+          ],
+          "candidate_count": 11,
+          "original_result_sha256": "de9029305054256b589b42057d04150c177cee8a71b9ae2c1e94248b78dfe90e",
+          "referenced_by_frozen_config": false
+        },
+        {
+          "source": "calibration_amendment_a2",
+          "available": true,
+          "result_path": "local Task03 output (gitignored)/calibration/amendments/A2/result.json",
+          "complete": true,
+          "decision": "highest_verified_passing_rate",
+          "selected_aggregate_rps": 1,
+          "tested_rates_rps": [
+            1,
+            2,
+            5,
+            10,
+            15,
+            20,
+            25,
+            50,
+            100,
+            200,
+            400
+          ],
+          "candidate_count": 11,
+          "original_result_sha256": "de9029305054256b589b42057d04150c177cee8a71b9ae2c1e94248b78dfe90e",
+          "referenced_by_frozen_config": true
+        }
+      ]
+    },
+    "task04_input_is_read_only": true,
+    "fixture_reference_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+    "expected_fixture_reference_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+    "selected_pilot_run_ids": [
+      "pilot-S0-01-attempt-1",
+      "pilot-S0-02-attempt-1",
+      "pilot-S0-03-attempt-1",
+      "pilot-S0-04-attempt-1",
+      "pilot-S0-05-attempt-1"
+    ],
+    "reported_pilot_run_ids": [
+      "pilot-S0-01-attempt-1",
+      "pilot-S0-02-attempt-1",
+      "pilot-S0-03-attempt-1",
+      "pilot-S0-04-attempt-1",
+      "pilot-S0-05-attempt-1"
+    ],
+    "pilot_attempt_run_ids": [
+      "pilot-S0-01-attempt-1",
+      "pilot-S0-02-attempt-1",
+      "pilot-S0-03-attempt-1",
+      "pilot-S0-04-attempt-1",
+      "pilot-S0-05-attempt-1"
+    ],
+    "selected_main_run_ids_by_state": {
+      "S0": [
+        "main-S0-01-attempt-1",
+        "main-S0-02-attempt-1",
+        "main-S0-03-attempt-1",
+        "main-S0-04-attempt-1",
+        "main-S0-05-attempt-1"
+      ],
+      "S1": [
+        "main-S1-01-attempt-1",
+        "main-S1-02-attempt-1",
+        "main-S1-03-attempt-1",
+        "main-S1-04-attempt-1",
+        "main-S1-05-attempt-1"
+      ],
+      "S2": [
+        "main-S2-01-attempt-1",
+        "main-S2-02-attempt-1",
+        "main-S2-03-attempt-1",
+        "main-S2-04-attempt-1",
+        "main-S2-05-attempt-1"
+      ],
+      "S3": [
+        "main-S3-01-attempt-1",
+        "main-S3-02-attempt-1",
+        "main-S3-03-attempt-1",
+        "main-S3-04-attempt-1",
+        "main-S3-05-attempt-1"
+      ]
+    },
+    "reported_main_run_ids_by_state": {
+      "S0": [
+        "main-S0-01-attempt-1",
+        "main-S0-02-attempt-1",
+        "main-S0-03-attempt-1",
+        "main-S0-04-attempt-1",
+        "main-S0-05-attempt-1"
+      ],
+      "S1": [
+        "main-S1-01-attempt-1",
+        "main-S1-02-attempt-1",
+        "main-S1-03-attempt-1",
+        "main-S1-04-attempt-1",
+        "main-S1-05-attempt-1"
+      ],
+      "S2": [
+        "main-S2-01-attempt-1",
+        "main-S2-02-attempt-1",
+        "main-S2-03-attempt-1",
+        "main-S2-04-attempt-1",
+        "main-S2-05-attempt-1"
+      ],
+      "S3": [
+        "main-S3-01-attempt-1",
+        "main-S3-02-attempt-1",
+        "main-S3-03-attempt-1",
+        "main-S3-04-attempt-1",
+        "main-S3-05-attempt-1"
+      ]
+    },
+    "selected_main_run_provenance_by_state": {
+      "S0": [
+        {
+          "run_id": "main-S0-01-attempt-1",
+          "run_slot": "main-S0-01",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T16:59:38.634Z",
+          "measurement_end_utc": "2026-12-05T17:04:42.815Z"
+        },
+        {
+          "run_id": "main-S0-02-attempt-1",
+          "run_slot": "main-S0-02",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:30:08.141Z",
+          "measurement_end_utc": "2026-12-05T17:35:12.490Z"
+        },
+        {
+          "run_id": "main-S0-03-attempt-1",
+          "run_slot": "main-S0-03",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:00:24.014Z",
+          "measurement_end_utc": "2026-12-05T18:05:27.525Z"
+        },
+        {
+          "run_id": "main-S0-04-attempt-1",
+          "run_slot": "main-S0-04",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:30:45.531Z",
+          "measurement_end_utc": "2026-12-05T18:35:49.087Z"
+        },
+        {
+          "run_id": "main-S0-05-attempt-1",
+          "run_slot": "main-S0-05",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T19:00:57.700Z",
+          "measurement_end_utc": "2026-12-05T19:06:01.231Z"
+        }
+      ],
+      "S1": [
+        {
+          "run_id": "main-S1-01-attempt-1",
+          "run_slot": "main-S1-01",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:07:01.213Z",
+          "measurement_end_utc": "2026-12-05T17:12:07.207Z"
+        },
+        {
+          "run_id": "main-S1-02-attempt-1",
+          "run_slot": "main-S1-02",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:37:28.781Z",
+          "measurement_end_utc": "2026-12-05T17:42:32.232Z"
+        },
+        {
+          "run_id": "main-S1-03-attempt-1",
+          "run_slot": "main-S1-03",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:07:44.000Z",
+          "measurement_end_utc": "2026-12-05T18:12:49.557Z"
+        },
+        {
+          "run_id": "main-S1-04-attempt-1",
+          "run_slot": "main-S1-04",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:38:05.678Z",
+          "measurement_end_utc": "2026-12-05T18:43:09.133Z"
+        },
+        {
+          "run_id": "main-S1-05-attempt-1",
+          "run_slot": "main-S1-05",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T19:08:17.668Z",
+          "measurement_end_utc": "2026-12-05T19:13:21.161Z"
+        }
+      ],
+      "S2": [
+        {
+          "run_id": "main-S2-01-attempt-1",
+          "run_slot": "main-S2-01",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:14:28.483Z",
+          "measurement_end_utc": "2026-12-05T17:19:36.843Z"
+        },
+        {
+          "run_id": "main-S2-02-attempt-1",
+          "run_slot": "main-S2-02",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:44:51.683Z",
+          "measurement_end_utc": "2026-12-05T17:50:00.418Z"
+        },
+        {
+          "run_id": "main-S2-03-attempt-1",
+          "run_slot": "main-S2-03",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:15:08.972Z",
+          "measurement_end_utc": "2026-12-05T18:20:17.426Z"
+        },
+        {
+          "run_id": "main-S2-04-attempt-1",
+          "run_slot": "main-S2-04",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:45:28.153Z",
+          "measurement_end_utc": "2026-12-05T18:50:36.538Z"
+        },
+        {
+          "run_id": "main-S2-05-attempt-1",
+          "run_slot": "main-S2-05",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T19:15:40.462Z",
+          "measurement_end_utc": "2026-12-05T19:20:48.765Z"
+        }
+      ],
+      "S3": [
+        {
+          "run_id": "main-S3-01-attempt-1",
+          "run_slot": "main-S3-01",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:22:22.889Z",
+          "measurement_end_utc": "2026-12-05T17:27:30.137Z"
+        },
+        {
+          "run_id": "main-S3-02-attempt-1",
+          "run_slot": "main-S3-02",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:52:40.024Z",
+          "measurement_end_utc": "2026-12-05T17:57:46.741Z"
+        },
+        {
+          "run_id": "main-S3-03-attempt-1",
+          "run_slot": "main-S3-03",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:23:01.567Z",
+          "measurement_end_utc": "2026-12-05T18:28:08.654Z"
+        },
+        {
+          "run_id": "main-S3-04-attempt-1",
+          "run_slot": "main-S3-04",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:53:17.830Z",
+          "measurement_end_utc": "2026-12-05T18:58:24.244Z"
+        },
+        {
+          "run_id": "main-S3-05-attempt-1",
+          "run_slot": "main-S3-05",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T19:23:27.420Z",
+          "measurement_end_utc": "2026-12-05T19:28:33.842Z"
+        }
+      ]
+    },
+    "static_metric_provenance_by_state": {
+      "S0": {
+        "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+        "x5_complexity": 16,
+        "source_provenance": [
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventConflictAnalyzer.java",
+            "commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+            "sha256": "8f1b37d16a815509ee4dbf30db37ad4f10ceede590058293aa195f76cf5d16ee"
+          },
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventServiceImpl.java",
+            "commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+            "sha256": "d1fe1d0c51db0315d470963ea97daeb9e047f4b625247f265b96b3baa197c2c8"
+          }
+        ],
+        "checkstyle_version": "10.20.0",
+        "counting_options": {
+          "max": 0,
+          "switchBlockAsSingleDecisionPoint": false,
+          "decisionTokens": [
+            "LITERAL_WHILE",
+            "LITERAL_DO",
+            "LITERAL_FOR",
+            "LITERAL_IF",
+            "LITERAL_SWITCH",
+            "LITERAL_CASE",
+            "LITERAL_CATCH",
+            "QUESTION",
+            "LAND",
+            "LOR"
+          ],
+          "analyzedDeclarations": [
+            "METHOD_DEF"
+          ]
+        }
+      },
+      "S1": {
+        "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+        "x5_complexity": 16,
+        "source_provenance": [
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventConflictAnalyzer.java",
+            "commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+            "sha256": "f1fc609842886bb0102cdedcbb06cea47ca57627246d579e4c732e5b65c62afb"
+          },
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventServiceImpl.java",
+            "commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+            "sha256": "d1fe1d0c51db0315d470963ea97daeb9e047f4b625247f265b96b3baa197c2c8"
+          }
+        ],
+        "checkstyle_version": "10.20.0",
+        "counting_options": {
+          "max": 0,
+          "switchBlockAsSingleDecisionPoint": false,
+          "decisionTokens": [
+            "LITERAL_WHILE",
+            "LITERAL_DO",
+            "LITERAL_FOR",
+            "LITERAL_IF",
+            "LITERAL_SWITCH",
+            "LITERAL_CASE",
+            "LITERAL_CATCH",
+            "QUESTION",
+            "LAND",
+            "LOR"
+          ],
+          "analyzedDeclarations": [
+            "METHOD_DEF"
+          ]
+        }
+      },
+      "S2": {
+        "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+        "x5_complexity": 16,
+        "source_provenance": [
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventConflictAnalyzer.java",
+            "commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+            "sha256": "f1fc609842886bb0102cdedcbb06cea47ca57627246d579e4c732e5b65c62afb"
+          },
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventServiceImpl.java",
+            "commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+            "sha256": "743839e1703abab057b427ff0e7128406cf72be7d8ec9eff1caf60dc8026fdf6"
+          }
+        ],
+        "checkstyle_version": "10.20.0",
+        "counting_options": {
+          "max": 0,
+          "switchBlockAsSingleDecisionPoint": false,
+          "decisionTokens": [
+            "LITERAL_WHILE",
+            "LITERAL_DO",
+            "LITERAL_FOR",
+            "LITERAL_IF",
+            "LITERAL_SWITCH",
+            "LITERAL_CASE",
+            "LITERAL_CATCH",
+            "QUESTION",
+            "LAND",
+            "LOR"
+          ],
+          "analyzedDeclarations": [
+            "METHOD_DEF"
+          ]
+        }
+      },
+      "S3": {
+        "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+        "x5_complexity": 16,
+        "source_provenance": [
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventConflictAnalyzer.java",
+            "commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+            "sha256": "8f1b37d16a815509ee4dbf30db37ad4f10ceede590058293aa195f76cf5d16ee"
+          },
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventServiceImpl.java",
+            "commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+            "sha256": "743839e1703abab057b427ff0e7128406cf72be7d8ec9eff1caf60dc8026fdf6"
+          }
+        ],
+        "checkstyle_version": "10.20.0",
+        "counting_options": {
+          "max": 0,
+          "switchBlockAsSingleDecisionPoint": false,
+          "decisionTokens": [
+            "LITERAL_WHILE",
+            "LITERAL_DO",
+            "LITERAL_FOR",
+            "LITERAL_IF",
+            "LITERAL_SWITCH",
+            "LITERAL_CASE",
+            "LITERAL_CATCH",
+            "QUESTION",
+            "LAND",
+            "LOR"
+          ],
+          "analyzedDeclarations": [
+            "METHOD_DEF"
+          ]
+        }
+      }
+    },
+    "invalid_or_unselected_run_count": 0
+  },
+  "configuration": {
+    "approved_aggregate_rps": 1,
+    "cpu_bound_formula": "3400 / (0.99 * R)",
+    "x3_bound": 3434.343434343434,
+    "metrics": [
+      {
+        "id": "x1",
+        "field": "x1_ms",
+        "name": "Conflict detection P95 response time",
+        "unit": "ms",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 1000,
+        "normalization": {
+          "lower": 0,
+          "upper": 2000
+        },
+        "weight": 0.20666666666666667,
+        "weightFraction": "62/300",
+        "rank": "2–3 tied",
+        "bound_status": "configured"
+      },
+      {
+        "id": "x2",
+        "field": "x2_ms",
+        "name": "Free-slot calculation P95 response time",
+        "unit": "ms",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 1000,
+        "normalization": {
+          "lower": 0,
+          "upper": 2000
+        },
+        "weight": 0.20666666666666667,
+        "weightFraction": "62/300",
+        "rank": "2–3 tied",
+        "bound_status": "configured"
+      },
+      {
+        "id": "x3",
+        "field": "x3_cpu_ms_per_success",
+        "name": "Backend and database CPU time per successful HTTP request",
+        "unit": "CPU ms/request",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 3434.343434343434,
+        "normalization": {
+          "lower": 0,
+          "upper": 6868.686868686868
+        },
+        "weight": 0.09,
+        "weightFraction": "27/300",
+        "rank": "4",
+        "bound_status": "configured"
+      },
+      {
+        "id": "x4",
+        "field": "x4_error_pct",
+        "name": "Failed HTTP request rate",
+        "unit": "%",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 1,
+        "normalization": {
+          "lower": 0,
+          "upper": 2
+        },
+        "weight": 0.45666666666666667,
+        "weightFraction": "137/300",
+        "rank": "1",
+        "bound_status": "configured"
+      },
+      {
+        "id": "x5",
+        "field": "x5_complexity",
+        "name": "Maximum method-level cyclomatic complexity",
+        "unit": "count",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 10,
+        "normalization": {
+          "lower": 1,
+          "upper": 19
+        },
+        "weight": 0.04,
+        "weightFraction": "12/300",
+        "rank": "5",
+        "bound_status": "configured"
+      }
+    ],
+    "roc_weights": {
+      "x1": 0.20666666666666667,
+      "x2": 0.20666666666666667,
+      "x3": 0.09,
+      "x4": 0.45666666666666667,
+      "x5": 0.04
+    },
+    "roc_weight_fractions": {
+      "x1": "62/300",
+      "x2": "62/300",
+      "x3": "27/300",
+      "x4": "137/300",
+      "x5": "12/300"
+    },
+    "equal_weights": {
+      "x1": 0.2,
+      "x2": 0.2,
+      "x3": 0.2,
+      "x4": 0.2,
+      "x5": 0.2
+    },
+    "pilot_change_thresholds": {
+      "x1": {
+        "value": 617.5257999999999,
+        "minimum": 85.77524999999997,
+        "maximum": 703.3010499999999,
+        "pilot_values": [
+          136.16504999999995,
+          220.55124999999995,
+          703.3010499999999,
+          101.42379999999987,
+          85.77524999999997
+        ],
+        "status": "complete"
+      },
+      "x2": {
+        "value": 2725.8193499999998,
+        "minimum": 1270.8694,
+        "maximum": 3996.68875,
+        "pilot_values": [
+          1284.24125,
+          1921.9279999999999,
+          3996.68875,
+          1326.3160999999998,
+          1270.8694
+        ],
+        "status": "complete"
+      },
+      "x3": {
+        "value": 239.18970142857165,
+        "minimum": 1116.69987,
+        "maximum": 1355.8895714285716,
+        "pilot_values": [
+          1116.69987,
+          1252.7814166666667,
+          1355.8895714285716,
+          1256.27655,
+          1202.25803
+        ],
+        "status": "complete"
+      },
+      "x4": {
+        "value": 4.333333333333333,
+        "minimum": 0,
+        "maximum": 4.333333333333333,
+        "pilot_values": [
+          0,
+          0,
+          4.333333333333333,
+          0,
+          0
+        ],
+        "status": "complete"
+      },
+      "x5": {
+        "value": 0,
+        "minimum": null,
+        "maximum": null,
+        "pilot_values": [],
+        "status": "deterministic_static_metric"
+      },
+      "status": "complete",
+      "selected_run_ids": [
+        "pilot-S0-01-attempt-1",
+        "pilot-S0-02-attempt-1",
+        "pilot-S0-03-attempt-1",
+        "pilot-S0-04-attempt-1",
+        "pilot-S0-05-attempt-1"
+      ],
+      "provenance": {
+        "source": "verified saved Task 05 pilot threshold configuration",
+        "configuration_path": "repository checkout/backend/lined/docs/research/experiment/architecture-state-fitness/pilot-thresholds.json",
+        "configuration_sha256": "f97af143c3a226b4ee0ace851d4edeb5512d0887fc97f645423d53887218b858",
+        "expected_configuration_sha256": "f97af143c3a226b4ee0ace851d4edeb5512d0887fc97f645423d53887218b858",
+        "configuration_sha256_matches_expected": true,
+        "configuration_frozen_at_utc": "2026-12-05T15:34:44.326Z",
+        "source_task04_sha256": "e913ac6429002f84759bf35e84fbe56eff17bc8a7eedbfb79b71634e32d9de73",
+        "pilot_evidence_sha256": "448bce503d45022374b00c08178d823d94ba247ede9f99dce52d48ebe03a4dc5",
+        "selected_run_ids": [
+          "pilot-S0-01-attempt-1",
+          "pilot-S0-02-attempt-1",
+          "pilot-S0-03-attempt-1",
+          "pilot-S0-04-attempt-1",
+          "pilot-S0-05-attempt-1"
+        ],
+        "reported_selected_run_ids": [
+          "pilot-S0-01-attempt-1",
+          "pilot-S0-02-attempt-1",
+          "pilot-S0-03-attempt-1",
+          "pilot-S0-04-attempt-1",
+          "pilot-S0-05-attempt-1"
+        ],
+        "run_slots": [
+          "pilot-S0-01",
+          "pilot-S0-02",
+          "pilot-S0-03",
+          "pilot-S0-04",
+          "pilot-S0-05"
+        ],
+        "frozen_before_main": true,
+        "attempt_run_ids": [
+          "pilot-S0-01-attempt-1",
+          "pilot-S0-02-attempt-1",
+          "pilot-S0-03-attempt-1",
+          "pilot-S0-04-attempt-1",
+          "pilot-S0-05-attempt-1"
+        ],
+        "input_schema_version": "task04-metrics-collection-v1",
+        "pilot_measurements_precede_main": true,
+        "slot_details": [
+          {
+            "run_slot": "pilot-S0-01",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-01-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-01-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          },
+          {
+            "run_slot": "pilot-S0-02",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-02-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-02-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          },
+          {
+            "run_slot": "pilot-S0-03",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-03-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-03-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          },
+          {
+            "run_slot": "pilot-S0-04",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-04-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-04-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          },
+          {
+            "run_slot": "pilot-S0-05",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-05-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-05-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          }
+        ],
+        "s0_pilot_image_matches_main": true,
+        "selected_pilot_protocol_matches_main": true
+      }
+    },
+    "external_weights_supported": true,
+    "direction_and_bound_direction_supported_independently": true,
+    "frozen_before_main": true
+  },
+  "states": [
+    {
+      "state": "S0",
+      "selected_main_run_ids": [
+        "main-S0-01-attempt-1",
+        "main-S0-02-attempt-1",
+        "main-S0-03-attempt-1",
+        "main-S0-04-attempt-1",
+        "main-S0-05-attempt-1"
+      ],
+      "selected_main_run_slots": [
+        "main-S0-01",
+        "main-S0-02",
+        "main-S0-03",
+        "main-S0-04",
+        "main-S0-05"
+      ],
+      "status": "complete",
+      "raw_metric_values": {
+        "x1": 81.14209999999996,
+        "x2": 1125.9344999999998,
+        "x3": 1128.2152166666667,
+        "x4": 0,
+        "x5": 16
+      },
+      "metrics": [
+        {
+          "id": "x1",
+          "field": "x1_ms",
+          "unit": "ms",
+          "name": "Conflict detection P95 response time",
+          "value": 81.14209999999996,
+          "minimum": 65.39614999999996,
+          "maximum": 160.25729999999976,
+          "range": 94.8611499999998,
+          "bound_direction": "upper",
+          "admissible_bound": 1000,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2000
+          },
+          "weight_roc": 0.20666666666666667,
+          "weight_roc_fraction": "62/300",
+          "status": "complete",
+          "signed_deviation": 918.8579000000001,
+          "normalized_fitness": 0.95942895,
+          "individual_pass": true,
+          "violation_magnitude": 0,
+          "normalized_fitness_equal_weight_model": 0.95942895
+        },
+        {
+          "id": "x2",
+          "field": "x2_ms",
+          "unit": "ms",
+          "name": "Free-slot calculation P95 response time",
+          "value": 1125.9344999999998,
+          "minimum": 1111.3859499999999,
+          "maximum": 1375.6268499999999,
+          "range": 264.2409,
+          "bound_direction": "upper",
+          "admissible_bound": 1000,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2000
+          },
+          "weight_roc": 0.20666666666666667,
+          "weight_roc_fraction": "62/300",
+          "status": "complete",
+          "signed_deviation": -125.93449999999984,
+          "normalized_fitness": 0.4370327500000001,
+          "individual_pass": false,
+          "violation_magnitude": 125.93449999999984,
+          "normalized_fitness_equal_weight_model": 0.4370327500000001
+        },
+        {
+          "id": "x3",
+          "field": "x3_cpu_ms_per_success",
+          "unit": "CPU ms/request",
+          "name": "Backend and database CPU time per successful HTTP request",
+          "value": 1128.2152166666667,
+          "minimum": 1123.6548766666667,
+          "maximum": 1207.6568733333334,
+          "range": 84.00199666666663,
+          "bound_direction": "upper",
+          "admissible_bound": 3434.343434343434,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 6868.686868686868
+          },
+          "weight_roc": 0.09,
+          "weight_roc_fraction": "27/300",
+          "status": "complete",
+          "signed_deviation": 2306.1282176767672,
+          "normalized_fitness": 0.8357451375735294,
+          "individual_pass": true,
+          "violation_magnitude": 0,
+          "normalized_fitness_equal_weight_model": 0.8357451375735294
+        },
+        {
+          "id": "x4",
+          "field": "x4_error_pct",
+          "unit": "%",
+          "name": "Failed HTTP request rate",
+          "value": 0,
+          "minimum": 0,
+          "maximum": 0,
+          "range": 0,
+          "bound_direction": "upper",
+          "admissible_bound": 1,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2
+          },
+          "weight_roc": 0.45666666666666667,
+          "weight_roc_fraction": "137/300",
+          "status": "complete",
+          "signed_deviation": 1,
+          "normalized_fitness": 1,
+          "individual_pass": true,
+          "violation_magnitude": 0,
+          "normalized_fitness_equal_weight_model": 1
+        },
+        {
+          "id": "x5",
+          "field": "x5_complexity",
+          "unit": "count",
+          "name": "Maximum method-level cyclomatic complexity",
+          "value": 16,
+          "minimum": 16,
+          "maximum": 16,
+          "range": 0,
+          "bound_direction": "upper",
+          "admissible_bound": 10,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 1,
+            "upper": 19
+          },
+          "weight_roc": 0.04,
+          "weight_roc_fraction": "12/300",
+          "status": "deterministic_static_metric",
+          "signed_deviation": -6,
+          "normalized_fitness": 0.16666666666666666,
+          "individual_pass": false,
+          "violation_magnitude": 6,
+          "normalized_fitness_equal_weight_model": 0.16666666666666666
+        }
+      ],
+      "state_admissibility": {
+        "classification": "Inadmissible",
+        "complete": true,
+        "known_violations": [
+          "x2",
+          "x5"
+        ]
+      },
+      "generalized_fitness_roc": 0.8271524803816177,
+      "generalized_fitness_roc_status": "complete",
+      "generalized_fitness_equal_weights": 0.6797747008480393,
+      "generalized_fitness_equal_weights_status": "complete",
+      "evidence_reasons": [],
+      "sample": {
+        "expected_valid_slots": [
+          "main-S0-01",
+          "main-S0-02",
+          "main-S0-03",
+          "main-S0-04",
+          "main-S0-05"
+        ],
+        "selected_run_ids": [
+          "main-S0-01-attempt-1",
+          "main-S0-02-attempt-1",
+          "main-S0-03-attempt-1",
+          "main-S0-04-attempt-1",
+          "main-S0-05-attempt-1"
+        ],
+        "selected_run_slots": [
+          "main-S0-01",
+          "main-S0-02",
+          "main-S0-03",
+          "main-S0-04",
+          "main-S0-05"
+        ],
+        "task04_status": "complete",
+        "task04_missing_planned_slots": [],
+        "task04_unqualified_planned_slots": [],
+        "task04_ambiguous_duplicate_valid_attempts": [],
+        "attempt_run_ids": [
+          "main-S0-01-attempt-1",
+          "main-S0-02-attempt-1",
+          "main-S0-03-attempt-1",
+          "main-S0-04-attempt-1",
+          "main-S0-05-attempt-1"
+        ],
+        "summary_reconciled": true
+      }
+    },
+    {
+      "state": "S1",
+      "selected_main_run_ids": [
+        "main-S1-01-attempt-1",
+        "main-S1-02-attempt-1",
+        "main-S1-03-attempt-1",
+        "main-S1-04-attempt-1",
+        "main-S1-05-attempt-1"
+      ],
+      "selected_main_run_slots": [
+        "main-S1-01",
+        "main-S1-02",
+        "main-S1-03",
+        "main-S1-04",
+        "main-S1-05"
+      ],
+      "status": "complete",
+      "raw_metric_values": {
+        "x1": 81.35679999999996,
+        "x2": 1123.09895,
+        "x3": 1124.3125,
+        "x4": 0,
+        "x5": 16
+      },
+      "metrics": [
+        {
+          "id": "x1",
+          "field": "x1_ms",
+          "unit": "ms",
+          "name": "Conflict detection P95 response time",
+          "value": 81.35679999999996,
+          "minimum": 78.23625,
+          "maximum": 154.69744999999995,
+          "range": 76.46119999999995,
+          "bound_direction": "upper",
+          "admissible_bound": 1000,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2000
+          },
+          "weight_roc": 0.20666666666666667,
+          "weight_roc_fraction": "62/300",
+          "status": "complete",
+          "signed_deviation": 918.6432,
+          "normalized_fitness": 0.9593216,
+          "individual_pass": true,
+          "violation_magnitude": 0,
+          "normalized_fitness_equal_weight_model": 0.9593216
+        },
+        {
+          "id": "x2",
+          "field": "x2_ms",
+          "unit": "ms",
+          "name": "Free-slot calculation P95 response time",
+          "value": 1123.09895,
+          "minimum": 1082.9469,
+          "maximum": 1428.1464999999994,
+          "range": 345.19959999999946,
+          "bound_direction": "upper",
+          "admissible_bound": 1000,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2000
+          },
+          "weight_roc": 0.20666666666666667,
+          "weight_roc_fraction": "62/300",
+          "status": "complete",
+          "signed_deviation": -123.09895000000006,
+          "normalized_fitness": 0.438450525,
+          "individual_pass": false,
+          "violation_magnitude": 123.09895000000006,
+          "normalized_fitness_equal_weight_model": 0.438450525
+        },
+        {
+          "id": "x3",
+          "field": "x3_cpu_ms_per_success",
+          "unit": "CPU ms/request",
+          "name": "Backend and database CPU time per successful HTTP request",
+          "value": 1124.3125,
+          "minimum": 1119.7474033333333,
+          "maximum": 1171.11881,
+          "range": 51.371406666666644,
+          "bound_direction": "upper",
+          "admissible_bound": 3434.343434343434,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 6868.686868686868
+          },
+          "weight_roc": 0.09,
+          "weight_roc_fraction": "27/300",
+          "status": "complete",
+          "signed_deviation": 2310.030934343434,
+          "normalized_fitness": 0.8363133272058824,
+          "individual_pass": true,
+          "violation_magnitude": 0,
+          "normalized_fitness_equal_weight_model": 0.8363133272058824
+        },
+        {
+          "id": "x4",
+          "field": "x4_error_pct",
+          "unit": "%",
+          "name": "Failed HTTP request rate",
+          "value": 0,
+          "minimum": 0,
+          "maximum": 0,
+          "range": 0,
+          "bound_direction": "upper",
+          "admissible_bound": 1,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2
+          },
+          "weight_roc": 0.45666666666666667,
+          "weight_roc_fraction": "137/300",
+          "status": "complete",
+          "signed_deviation": 1,
+          "normalized_fitness": 1,
+          "individual_pass": true,
+          "violation_magnitude": 0,
+          "normalized_fitness_equal_weight_model": 1
+        },
+        {
+          "id": "x5",
+          "field": "x5_complexity",
+          "unit": "count",
+          "name": "Maximum method-level cyclomatic complexity",
+          "value": 16,
+          "minimum": 16,
+          "maximum": 16,
+          "range": 0,
+          "bound_direction": "upper",
+          "admissible_bound": 10,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 1,
+            "upper": 19
+          },
+          "weight_roc": 0.04,
+          "weight_roc_fraction": "12/300",
+          "status": "deterministic_static_metric",
+          "signed_deviation": -6,
+          "normalized_fitness": 0.16666666666666666,
+          "individual_pass": false,
+          "violation_magnitude": 6,
+          "normalized_fitness_equal_weight_model": 0.16666666666666666
+        }
+      ],
+      "state_admissibility": {
+        "classification": "Inadmissible",
+        "complete": true,
+        "known_violations": [
+          "x2",
+          "x5"
+        ]
+      },
+      "generalized_fitness_roc": 0.8274744386151961,
+      "generalized_fitness_roc_status": "complete",
+      "generalized_fitness_equal_weights": 0.6801504237745098,
+      "generalized_fitness_equal_weights_status": "complete",
+      "evidence_reasons": [],
+      "sample": {
+        "expected_valid_slots": [
+          "main-S1-01",
+          "main-S1-02",
+          "main-S1-03",
+          "main-S1-04",
+          "main-S1-05"
+        ],
+        "selected_run_ids": [
+          "main-S1-01-attempt-1",
+          "main-S1-02-attempt-1",
+          "main-S1-03-attempt-1",
+          "main-S1-04-attempt-1",
+          "main-S1-05-attempt-1"
+        ],
+        "selected_run_slots": [
+          "main-S1-01",
+          "main-S1-02",
+          "main-S1-03",
+          "main-S1-04",
+          "main-S1-05"
+        ],
+        "task04_status": "complete",
+        "task04_missing_planned_slots": [],
+        "task04_unqualified_planned_slots": [],
+        "task04_ambiguous_duplicate_valid_attempts": [],
+        "attempt_run_ids": [
+          "main-S1-01-attempt-1",
+          "main-S1-02-attempt-1",
+          "main-S1-03-attempt-1",
+          "main-S1-04-attempt-1",
+          "main-S1-05-attempt-1"
+        ],
+        "summary_reconciled": true
+      }
+    },
+    {
+      "state": "S2",
+      "selected_main_run_ids": [
+        "main-S2-01-attempt-1",
+        "main-S2-02-attempt-1",
+        "main-S2-03-attempt-1",
+        "main-S2-04-attempt-1",
+        "main-S2-05-attempt-1"
+      ],
+      "selected_main_run_slots": [
+        "main-S2-01",
+        "main-S2-02",
+        "main-S2-03",
+        "main-S2-04",
+        "main-S2-05"
+      ],
+      "status": "incomplete",
+      "raw_metric_values": {
+        "x1": 4002.4569,
+        "x2": 4002.439,
+        "x3": null,
+        "x4": 100,
+        "x5": 16
+      },
+      "metrics": [
+        {
+          "id": "x1",
+          "field": "x1_ms",
+          "unit": "ms",
+          "name": "Conflict detection P95 response time",
+          "value": 4002.4569,
+          "minimum": 4001.85495,
+          "maximum": 4004.0227,
+          "range": 2.167750000000069,
+          "bound_direction": "upper",
+          "admissible_bound": 1000,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2000
+          },
+          "weight_roc": 0.20666666666666667,
+          "weight_roc_fraction": "62/300",
+          "status": "complete",
+          "signed_deviation": -3002.4569,
+          "normalized_fitness": 0,
+          "individual_pass": false,
+          "violation_magnitude": 3002.4569,
+          "normalized_fitness_equal_weight_model": 0
+        },
+        {
+          "id": "x2",
+          "field": "x2_ms",
+          "unit": "ms",
+          "name": "Free-slot calculation P95 response time",
+          "value": 4002.439,
+          "minimum": 4001.9638999999997,
+          "maximum": 4004.05665,
+          "range": 2.092750000000251,
+          "bound_direction": "upper",
+          "admissible_bound": 1000,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2000
+          },
+          "weight_roc": 0.20666666666666667,
+          "weight_roc_fraction": "62/300",
+          "status": "complete",
+          "signed_deviation": -3002.439,
+          "normalized_fitness": 0,
+          "individual_pass": false,
+          "violation_magnitude": 3002.439,
+          "normalized_fitness_equal_weight_model": 0
+        },
+        {
+          "id": "x3",
+          "field": "x3_cpu_ms_per_success",
+          "unit": "CPU ms/request",
+          "name": "Backend and database CPU time per successful HTTP request",
+          "value": null,
+          "minimum": null,
+          "maximum": null,
+          "range": null,
+          "bound_direction": "upper",
+          "admissible_bound": 3434.343434343434,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 6868.686868686868
+          },
+          "weight_roc": 0.09,
+          "weight_roc_fraction": "27/300",
+          "status": "incomplete",
+          "signed_deviation": null,
+          "normalized_fitness": null,
+          "individual_pass": null,
+          "violation_magnitude": null,
+          "evaluation_status": "observation_missing",
+          "normalized_fitness_equal_weight_model": null
+        },
+        {
+          "id": "x4",
+          "field": "x4_error_pct",
+          "unit": "%",
+          "name": "Failed HTTP request rate",
+          "value": 100,
+          "minimum": 100,
+          "maximum": 100,
+          "range": 0,
+          "bound_direction": "upper",
+          "admissible_bound": 1,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2
+          },
+          "weight_roc": 0.45666666666666667,
+          "weight_roc_fraction": "137/300",
+          "status": "complete",
+          "signed_deviation": -99,
+          "normalized_fitness": 0,
+          "individual_pass": false,
+          "violation_magnitude": 99,
+          "normalized_fitness_equal_weight_model": 0
+        },
+        {
+          "id": "x5",
+          "field": "x5_complexity",
+          "unit": "count",
+          "name": "Maximum method-level cyclomatic complexity",
+          "value": 16,
+          "minimum": 16,
+          "maximum": 16,
+          "range": 0,
+          "bound_direction": "upper",
+          "admissible_bound": 10,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 1,
+            "upper": 19
+          },
+          "weight_roc": 0.04,
+          "weight_roc_fraction": "12/300",
+          "status": "deterministic_static_metric",
+          "signed_deviation": -6,
+          "normalized_fitness": 0.16666666666666666,
+          "individual_pass": false,
+          "violation_magnitude": 6,
+          "normalized_fitness_equal_weight_model": 0.16666666666666666
+        }
+      ],
+      "state_admissibility": {
+        "classification": "Inadmissible",
+        "complete": false,
+        "known_violations": [
+          "x1",
+          "x2",
+          "x4",
+          "x5"
+        ]
+      },
+      "generalized_fitness_roc": null,
+      "generalized_fitness_roc_status": "incomplete",
+      "generalized_fitness_equal_weights": null,
+      "generalized_fitness_equal_weights_status": "incomplete",
+      "evidence_reasons": [
+        "S2_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid"
+      ],
+      "sample": {
+        "expected_valid_slots": [
+          "main-S2-01",
+          "main-S2-02",
+          "main-S2-03",
+          "main-S2-04",
+          "main-S2-05"
+        ],
+        "selected_run_ids": [
+          "main-S2-01-attempt-1",
+          "main-S2-02-attempt-1",
+          "main-S2-03-attempt-1",
+          "main-S2-04-attempt-1",
+          "main-S2-05-attempt-1"
+        ],
+        "selected_run_slots": [
+          "main-S2-01",
+          "main-S2-02",
+          "main-S2-03",
+          "main-S2-04",
+          "main-S2-05"
+        ],
+        "task04_status": "complete_runs_metric_evidence_incomplete",
+        "task04_missing_planned_slots": [],
+        "task04_unqualified_planned_slots": [],
+        "task04_ambiguous_duplicate_valid_attempts": [],
+        "attempt_run_ids": [
+          "main-S2-01-attempt-1",
+          "main-S2-02-attempt-1",
+          "main-S2-03-attempt-1",
+          "main-S2-04-attempt-1",
+          "main-S2-05-attempt-1"
+        ],
+        "summary_reconciled": false
+      }
+    },
+    {
+      "state": "S3",
+      "selected_main_run_ids": [
+        "main-S3-01-attempt-1",
+        "main-S3-02-attempt-1",
+        "main-S3-03-attempt-1",
+        "main-S3-04-attempt-1",
+        "main-S3-05-attempt-1"
+      ],
+      "selected_main_run_slots": [
+        "main-S3-01",
+        "main-S3-02",
+        "main-S3-03",
+        "main-S3-04",
+        "main-S3-05"
+      ],
+      "status": "incomplete",
+      "raw_metric_values": {
+        "x1": 4002.7286,
+        "x2": 4002.68175,
+        "x3": null,
+        "x4": 100,
+        "x5": 16
+      },
+      "metrics": [
+        {
+          "id": "x1",
+          "field": "x1_ms",
+          "unit": "ms",
+          "name": "Conflict detection P95 response time",
+          "value": 4002.7286,
+          "minimum": 4002.0841,
+          "maximum": 4003.54575,
+          "range": 1.4616500000001906,
+          "bound_direction": "upper",
+          "admissible_bound": 1000,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2000
+          },
+          "weight_roc": 0.20666666666666667,
+          "weight_roc_fraction": "62/300",
+          "status": "complete",
+          "signed_deviation": -3002.7286,
+          "normalized_fitness": 0,
+          "individual_pass": false,
+          "violation_magnitude": 3002.7286,
+          "normalized_fitness_equal_weight_model": 0
+        },
+        {
+          "id": "x2",
+          "field": "x2_ms",
+          "unit": "ms",
+          "name": "Free-slot calculation P95 response time",
+          "value": 4002.68175,
+          "minimum": 4002.36525,
+          "maximum": 4003.72215,
+          "range": 1.3569000000002234,
+          "bound_direction": "upper",
+          "admissible_bound": 1000,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2000
+          },
+          "weight_roc": 0.20666666666666667,
+          "weight_roc_fraction": "62/300",
+          "status": "complete",
+          "signed_deviation": -3002.68175,
+          "normalized_fitness": 0,
+          "individual_pass": false,
+          "violation_magnitude": 3002.68175,
+          "normalized_fitness_equal_weight_model": 0
+        },
+        {
+          "id": "x3",
+          "field": "x3_cpu_ms_per_success",
+          "unit": "CPU ms/request",
+          "name": "Backend and database CPU time per successful HTTP request",
+          "value": null,
+          "minimum": null,
+          "maximum": null,
+          "range": null,
+          "bound_direction": "upper",
+          "admissible_bound": 3434.343434343434,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 6868.686868686868
+          },
+          "weight_roc": 0.09,
+          "weight_roc_fraction": "27/300",
+          "status": "incomplete",
+          "signed_deviation": null,
+          "normalized_fitness": null,
+          "individual_pass": null,
+          "violation_magnitude": null,
+          "evaluation_status": "observation_missing",
+          "normalized_fitness_equal_weight_model": null
+        },
+        {
+          "id": "x4",
+          "field": "x4_error_pct",
+          "unit": "%",
+          "name": "Failed HTTP request rate",
+          "value": 100,
+          "minimum": 100,
+          "maximum": 100,
+          "range": 0,
+          "bound_direction": "upper",
+          "admissible_bound": 1,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 0,
+            "upper": 2
+          },
+          "weight_roc": 0.45666666666666667,
+          "weight_roc_fraction": "137/300",
+          "status": "complete",
+          "signed_deviation": -99,
+          "normalized_fitness": 0,
+          "individual_pass": false,
+          "violation_magnitude": 99,
+          "normalized_fitness_equal_weight_model": 0
+        },
+        {
+          "id": "x5",
+          "field": "x5_complexity",
+          "unit": "count",
+          "name": "Maximum method-level cyclomatic complexity",
+          "value": 16,
+          "minimum": 16,
+          "maximum": 16,
+          "range": 0,
+          "bound_direction": "upper",
+          "admissible_bound": 10,
+          "optimization_direction": "lower",
+          "normalization_interval": {
+            "lower": 1,
+            "upper": 19
+          },
+          "weight_roc": 0.04,
+          "weight_roc_fraction": "12/300",
+          "status": "deterministic_static_metric",
+          "signed_deviation": -6,
+          "normalized_fitness": 0.16666666666666666,
+          "individual_pass": false,
+          "violation_magnitude": 6,
+          "normalized_fitness_equal_weight_model": 0.16666666666666666
+        }
+      ],
+      "state_admissibility": {
+        "classification": "Inadmissible",
+        "complete": false,
+        "known_violations": [
+          "x1",
+          "x2",
+          "x4",
+          "x5"
+        ]
+      },
+      "generalized_fitness_roc": null,
+      "generalized_fitness_roc_status": "incomplete",
+      "generalized_fitness_equal_weights": null,
+      "generalized_fitness_equal_weights_status": "incomplete",
+      "evidence_reasons": [
+        "S3_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid"
+      ],
+      "sample": {
+        "expected_valid_slots": [
+          "main-S3-01",
+          "main-S3-02",
+          "main-S3-03",
+          "main-S3-04",
+          "main-S3-05"
+        ],
+        "selected_run_ids": [
+          "main-S3-01-attempt-1",
+          "main-S3-02-attempt-1",
+          "main-S3-03-attempt-1",
+          "main-S3-04-attempt-1",
+          "main-S3-05-attempt-1"
+        ],
+        "selected_run_slots": [
+          "main-S3-01",
+          "main-S3-02",
+          "main-S3-03",
+          "main-S3-04",
+          "main-S3-05"
+        ],
+        "task04_status": "complete_runs_metric_evidence_incomplete",
+        "task04_missing_planned_slots": [],
+        "task04_unqualified_planned_slots": [],
+        "task04_ambiguous_duplicate_valid_attempts": [],
+        "attempt_run_ids": [
+          "main-S3-01-attempt-1",
+          "main-S3-02-attempt-1",
+          "main-S3-03-attempt-1",
+          "main-S3-04-attempt-1",
+          "main-S3-05-attempt-1"
+        ],
+        "summary_reconciled": false
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "from_state": null,
+      "to_state": "S0",
+      "status": "not_applicable_no_previous_state",
+      "delta_deviations": null,
+      "delta_normalized_fitness": null,
+      "delta_fitness_roc": null,
+      "delta_fitness_equal_weights": null,
+      "positive_change_metrics": null,
+      "negative_change_metrics": null,
+      "classification": null,
+      "aggregate_direction_roc": null,
+      "aggregate_direction_equal_weights": null
+    },
+    {
+      "from_state": "S0",
+      "to_state": "S1",
+      "comparison_eligible": true,
+      "comparison_status": "comparable",
+      "status": "complete",
+      "delta_deviations": {
+        "x1": -0.21470000000010714,
+        "x2": 2.8355499999997846,
+        "x3": 3.9027166666669473,
+        "x4": 0,
+        "x5": 0
+      },
+      "delta_normalized_fitness": {
+        "x1": -0.00010734999999995054,
+        "x2": 0.001417774999999899,
+        "x3": 0.0005681896323529445,
+        "x4": 0,
+        "x5": 0
+      },
+      "delta_fitness_roc": 0.00032195823357838993,
+      "delta_fitness_equal_weights": 0.0003757229264705897,
+      "positive_change_metrics": [],
+      "negative_change_metrics": [],
+      "classification": "Stable",
+      "aggregate_direction_roc": "Improvement",
+      "aggregate_direction_equal_weights": "Improvement"
+    },
+    {
+      "from_state": "S1",
+      "to_state": "S2",
+      "comparison_eligible": true,
+      "comparison_status": "comparable",
+      "status": "partial_evidence",
+      "delta_deviations": {
+        "x1": -3921.1001,
+        "x2": -2879.34005,
+        "x3": null,
+        "x4": -100,
+        "x5": 0
+      },
+      "delta_normalized_fitness": {
+        "x1": -0.9593216,
+        "x2": -0.438450525,
+        "x3": null,
+        "x4": -1,
+        "x5": 0
+      },
+      "delta_fitness_roc": null,
+      "delta_fitness_equal_weights": null,
+      "positive_change_metrics": [],
+      "negative_change_metrics": [
+        "x1",
+        "x2",
+        "x4"
+      ],
+      "classification": null,
+      "aggregate_direction_roc": null,
+      "aggregate_direction_equal_weights": null
+    },
+    {
+      "from_state": "S2",
+      "to_state": "S3",
+      "comparison_eligible": true,
+      "comparison_status": "comparable",
+      "status": "partial_evidence",
+      "delta_deviations": {
+        "x1": -0.27169999999978245,
+        "x2": -0.24275000000034197,
+        "x3": null,
+        "x4": 0,
+        "x5": 0
+      },
+      "delta_normalized_fitness": {
+        "x1": 0,
+        "x2": 0,
+        "x3": null,
+        "x4": 0,
+        "x5": 0
+      },
+      "delta_fitness_roc": null,
+      "delta_fitness_equal_weights": null,
+      "positive_change_metrics": [],
+      "negative_change_metrics": [],
+      "classification": null,
+      "aggregate_direction_roc": null,
+      "aggregate_direction_equal_weights": null
+    }
+  ],
+  "approach_comparison": {
+    "approaches": {
+      "threshold_only": [
+        "Individual metric pass/fail",
+        "State admissibility"
+      ],
+      "aggregate_only": [
+        "Generalized fitness F",
+        "Delta F",
+        "Direction by the sign of Delta F"
+      ],
+      "proposed_method": [
+        "Raw metric values",
+        "Individual signed deviations",
+        "Normalized metric fitness",
+        "Metric-by-metric changes",
+        "Violated constraints and state admissibility",
+        "P and N sets and transition classification",
+        "Generalized fitness F and Delta F"
+      ]
+    },
+    "proposed_information_not_in_threshold_only": [
+      "Magnitude and normalized fitness of each metric",
+      "Changes in each metric between consecutive states",
+      "Which constraints were violated and by how much",
+      "P and N sets with a transition class independent of admissibility",
+      "Generalized fitness change"
+    ],
+    "proposed_information_not_in_aggregate_only": [
+      "Individual metric values, deviations, and normalized fitness",
+      "Individual constraint pass/fail and violation magnitude",
+      "State admissibility independent of F",
+      "P and N sets and transition class independent of F"
+    ],
+    "state_comparison": [
+      {
+        "state": "S0",
+        "threshold_only": {
+          "individual_metric_results": {
+            "x1": "Pass",
+            "x2": "Fail",
+            "x3": "Pass",
+            "x4": "Pass",
+            "x5": "Fail"
+          },
+          "state_admissibility": "Inadmissible",
+          "admissibility_complete": true
+        },
+        "aggregate_only": {
+          "generalized_fitness_roc": 0.8271524803816177,
+          "fitness_status": "complete",
+          "delta_from_previous_state": null,
+          "direction_from_previous_state": null
+        },
+        "proposed_method": {
+          "raw_metric_values": {
+            "x1": 81.14209999999996,
+            "x2": 1125.9344999999998,
+            "x3": 1128.2152166666667,
+            "x4": 0,
+            "x5": 16
+          },
+          "signed_deviations": {
+            "x1": 918.8579000000001,
+            "x2": -125.93449999999984,
+            "x3": 2306.1282176767672,
+            "x4": 1,
+            "x5": -6
+          },
+          "normalized_fitness": {
+            "x1": 0.95942895,
+            "x2": 0.4370327500000001,
+            "x3": 0.8357451375735294,
+            "x4": 1,
+            "x5": 0.16666666666666666
+          },
+          "violated_constraints": [
+            "x2",
+            "x5"
+          ],
+          "state_admissibility": "Inadmissible",
+          "state_admissibility_complete": true,
+          "generalized_fitness_F": 0.8271524803816177,
+          "fitness_status": "complete",
+          "delta_F": null,
+          "aggregate_direction": null,
+          "comparison_status": "not_applicable_no_previous_state"
+        }
+      },
+      {
+        "state": "S1",
+        "threshold_only": {
+          "individual_metric_results": {
+            "x1": "Pass",
+            "x2": "Fail",
+            "x3": "Pass",
+            "x4": "Pass",
+            "x5": "Fail"
+          },
+          "state_admissibility": "Inadmissible",
+          "admissibility_complete": true
+        },
+        "aggregate_only": {
+          "generalized_fitness_roc": 0.8274744386151961,
+          "fitness_status": "complete",
+          "delta_from_previous_state": 0.00032195823357838993,
+          "direction_from_previous_state": "Improvement",
+          "comparison_status": "complete"
+        },
+        "proposed_method": {
+          "raw_metric_values": {
+            "x1": 81.35679999999996,
+            "x2": 1123.09895,
+            "x3": 1124.3125,
+            "x4": 0,
+            "x5": 16
+          },
+          "signed_deviations": {
+            "x1": 918.6432,
+            "x2": -123.09895000000006,
+            "x3": 2310.030934343434,
+            "x4": 1,
+            "x5": -6
+          },
+          "normalized_fitness": {
+            "x1": 0.9593216,
+            "x2": 0.438450525,
+            "x3": 0.8363133272058824,
+            "x4": 1,
+            "x5": 0.16666666666666666
+          },
+          "violated_constraints": [
+            "x2",
+            "x5"
+          ],
+          "state_admissibility": "Inadmissible",
+          "state_admissibility_complete": true,
+          "generalized_fitness_F": 0.8274744386151961,
+          "fitness_status": "complete",
+          "delta_F": 0.00032195823357838993,
+          "aggregate_direction": "Improvement",
+          "comparison_status": "complete",
+          "metric_changes": {
+            "x1": -0.21470000000010714,
+            "x2": 2.8355499999997846,
+            "x3": 3.9027166666669473,
+            "x4": 0,
+            "x5": 0
+          },
+          "normalized_fitness_changes": {
+            "x1": -0.00010734999999995054,
+            "x2": 0.001417774999999899,
+            "x3": 0.0005681896323529445,
+            "x4": 0,
+            "x5": 0
+          },
+          "positive_change_metrics": [],
+          "negative_change_metrics": [],
+          "transition_classification": "Stable"
+        }
+      },
+      {
+        "state": "S2",
+        "threshold_only": {
+          "individual_metric_results": {
+            "x1": "Fail",
+            "x2": "Fail",
+            "x3": null,
+            "x4": "Fail",
+            "x5": "Fail"
+          },
+          "state_admissibility": "Inadmissible",
+          "admissibility_complete": false
+        },
+        "aggregate_only": {
+          "generalized_fitness_roc": null,
+          "fitness_status": "incomplete",
+          "delta_from_previous_state": null,
+          "direction_from_previous_state": null,
+          "comparison_status": "partial_evidence"
+        },
+        "proposed_method": {
+          "raw_metric_values": {
+            "x1": 4002.4569,
+            "x2": 4002.439,
+            "x3": null,
+            "x4": 100,
+            "x5": 16
+          },
+          "signed_deviations": {
+            "x1": -3002.4569,
+            "x2": -3002.439,
+            "x3": null,
+            "x4": -99,
+            "x5": -6
+          },
+          "normalized_fitness": {
+            "x1": 0,
+            "x2": 0,
+            "x3": null,
+            "x4": 0,
+            "x5": 0.16666666666666666
+          },
+          "violated_constraints": [
+            "x1",
+            "x2",
+            "x4",
+            "x5"
+          ],
+          "state_admissibility": "Inadmissible",
+          "state_admissibility_complete": false,
+          "generalized_fitness_F": null,
+          "fitness_status": "incomplete",
+          "delta_F": null,
+          "aggregate_direction": null,
+          "comparison_status": "partial_evidence",
+          "metric_changes": {
+            "x1": -3921.1001,
+            "x2": -2879.34005,
+            "x3": null,
+            "x4": -100,
+            "x5": 0
+          },
+          "normalized_fitness_changes": {
+            "x1": -0.9593216,
+            "x2": -0.438450525,
+            "x3": null,
+            "x4": -1,
+            "x5": 0
+          },
+          "positive_change_metrics": [],
+          "negative_change_metrics": [
+            "x1",
+            "x2",
+            "x4"
+          ],
+          "transition_classification": null
+        }
+      },
+      {
+        "state": "S3",
+        "threshold_only": {
+          "individual_metric_results": {
+            "x1": "Fail",
+            "x2": "Fail",
+            "x3": null,
+            "x4": "Fail",
+            "x5": "Fail"
+          },
+          "state_admissibility": "Inadmissible",
+          "admissibility_complete": false
+        },
+        "aggregate_only": {
+          "generalized_fitness_roc": null,
+          "fitness_status": "incomplete",
+          "delta_from_previous_state": null,
+          "direction_from_previous_state": null,
+          "comparison_status": "partial_evidence"
+        },
+        "proposed_method": {
+          "raw_metric_values": {
+            "x1": 4002.7286,
+            "x2": 4002.68175,
+            "x3": null,
+            "x4": 100,
+            "x5": 16
+          },
+          "signed_deviations": {
+            "x1": -3002.7286,
+            "x2": -3002.68175,
+            "x3": null,
+            "x4": -99,
+            "x5": -6
+          },
+          "normalized_fitness": {
+            "x1": 0,
+            "x2": 0,
+            "x3": null,
+            "x4": 0,
+            "x5": 0.16666666666666666
+          },
+          "violated_constraints": [
+            "x1",
+            "x2",
+            "x4",
+            "x5"
+          ],
+          "state_admissibility": "Inadmissible",
+          "state_admissibility_complete": false,
+          "generalized_fitness_F": null,
+          "fitness_status": "incomplete",
+          "delta_F": null,
+          "aggregate_direction": null,
+          "comparison_status": "partial_evidence",
+          "metric_changes": {
+            "x1": -0.27169999999978245,
+            "x2": -0.24275000000034197,
+            "x3": null,
+            "x4": 0,
+            "x5": 0
+          },
+          "normalized_fitness_changes": {
+            "x1": 0,
+            "x2": 0,
+            "x3": null,
+            "x4": 0,
+            "x5": 0
+          },
+          "positive_change_metrics": [],
+          "negative_change_metrics": [],
+          "transition_classification": null
+        }
+      }
+    ],
+    "observed_patterns": [
+      {
+        "pattern": "aggregate_improvement_with_individual_constraint_violation",
+        "transition": "S0->S1",
+        "violated_metrics": [
+          "x2",
+          "x5"
+        ]
+      }
+    ],
+    "empirical_claim": "No empirical advantage is inferred; observed patterns are listed only when actual selected main measurements support them."
+  },
+  "weight_sensitivity": {
+    "comparison": "Same observations, bounds, normalization intervals, and pilot-derived epsilon; ROC versus equal weights (1/5).",
+    "states": [
+      {
+        "state": "S0",
+        "comparison_status": "not_applicable_no_previous_state",
+        "comparison_eligible": false,
+        "generalized_fitness_roc": 0.8271524803816177,
+        "generalized_fitness_equal_weights": 0.6797747008480393,
+        "delta_fitness_roc": null,
+        "delta_fitness_equal_weights": null,
+        "aggregate_direction_roc": null,
+        "aggregate_direction_equal_weights": null,
+        "aggregate_direction_differs": null
+      },
+      {
+        "state": "S1",
+        "comparison_status": "complete",
+        "comparison_eligible": true,
+        "generalized_fitness_roc": 0.8274744386151961,
+        "generalized_fitness_equal_weights": 0.6801504237745098,
+        "delta_fitness_roc": 0.00032195823357838993,
+        "delta_fitness_equal_weights": 0.0003757229264705897,
+        "aggregate_direction_roc": "Improvement",
+        "aggregate_direction_equal_weights": "Improvement",
+        "aggregate_direction_differs": false
+      },
+      {
+        "state": "S2",
+        "comparison_status": "partial_evidence",
+        "comparison_eligible": true,
+        "generalized_fitness_roc": null,
+        "generalized_fitness_equal_weights": null,
+        "delta_fitness_roc": null,
+        "delta_fitness_equal_weights": null,
+        "aggregate_direction_roc": null,
+        "aggregate_direction_equal_weights": null,
+        "aggregate_direction_differs": null
+      },
+      {
+        "state": "S3",
+        "comparison_status": "partial_evidence",
+        "comparison_eligible": true,
+        "generalized_fitness_roc": null,
+        "generalized_fitness_equal_weights": null,
+        "delta_fitness_roc": null,
+        "delta_fitness_equal_weights": null,
+        "aggregate_direction_roc": null,
+        "aggregate_direction_equal_weights": null,
+        "aggregate_direction_differs": null
+      }
+    ],
+    "differing_aggregate_directions": []
+  },
+  "actual_main_patterns": [
+    {
+      "pattern": "aggregate_improvement_with_individual_constraint_violation",
+      "transition": "S0->S1",
+      "violated_metrics": [
+        "x2",
+        "x5"
+      ]
+    }
+  ],
+  "empirical_results_status": "No complete empirical fitness results are claimed. Synthetic fixtures are used only by automated tests.",
+  "limitations": [
+    "Task 05 does not start workload runs or modify Task 04 source evidence.",
+    "Only five selected valid planned S0 pilot slots and five selected valid planned main slots per state can support evaluation.",
+    "Retries are retained as run-table evidence and never count as independent observations.",
+    "Dynamic main values are medians of the five selected run-level measurements; min, max, and range are retained.",
+    "A missing intermediate state is not skipped when constructing transitions.",
+    "A partial known constraint violation remains visible, while incomplete evidence cannot establish full admissibility or a complete F.",
+    "Synthetic test fixtures are not research results."
+  ]
+}

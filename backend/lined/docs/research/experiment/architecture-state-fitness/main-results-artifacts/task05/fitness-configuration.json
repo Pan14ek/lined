@@ -1,0 +1,976 @@
+{
+  "schema_version": "task05-fitness-configuration-v1",
+  "source_input": {
+    "input_path": "repository-relative: backend/lined/docs/research/experiment/architecture-state-fitness/main-results-artifacts/task04/metrics-collection.json",
+    "input_sha256": "50ccb699c54c45fd461bb8d0282560312ff16738ed43b7a14020713a80551518",
+    "task04_schema_version": "task04-metrics-collection-v1",
+    "task04_generated_at_utc": "2026-12-05T19:29:29.589Z",
+    "task04_artifacts_directory": "local Task03 output (gitignored)",
+    "calibration_decisions": {
+      "formal_run_gate": {
+        "approved": true,
+        "selected_aggregate_rps": 1,
+        "source": "calibration_amendment_a2",
+        "frozen_config_path": "local Task03 output (gitignored)/calibration/frozen-config.json",
+        "source_result_path": "local Task03 output (gitignored)/calibration/amendments/A2/result.json",
+        "source_result_sha256": "d4d85c66b0335959ed634ea5ff10e599ce09a350adb83a4da2ae306d643d6c31",
+        "validation_errors": []
+      },
+      "original": {
+        "available": true,
+        "result_path": "local Task03 output (gitignored)/calibration/result.json",
+        "complete": true,
+        "decision": "no_candidate_passed",
+        "selected_aggregate_rps": null,
+        "tested_rates_rps": [
+          25,
+          50,
+          100,
+          200,
+          400
+        ],
+        "candidate_count": 5
+      },
+      "amendments": [
+        {
+          "source": "calibration_amendment_a1",
+          "available": true,
+          "result_path": "local Task03 output (gitignored)/calibration/amendments/A1/result.json",
+          "complete": true,
+          "decision": "no_candidate_passed",
+          "selected_aggregate_rps": null,
+          "tested_rates_rps": [
+            1,
+            2,
+            5,
+            10,
+            15,
+            20,
+            25,
+            50,
+            100,
+            200,
+            400
+          ],
+          "candidate_count": 11,
+          "original_result_sha256": "de9029305054256b589b42057d04150c177cee8a71b9ae2c1e94248b78dfe90e",
+          "referenced_by_frozen_config": false
+        },
+        {
+          "source": "calibration_amendment_a2",
+          "available": true,
+          "result_path": "local Task03 output (gitignored)/calibration/amendments/A2/result.json",
+          "complete": true,
+          "decision": "highest_verified_passing_rate",
+          "selected_aggregate_rps": 1,
+          "tested_rates_rps": [
+            1,
+            2,
+            5,
+            10,
+            15,
+            20,
+            25,
+            50,
+            100,
+            200,
+            400
+          ],
+          "candidate_count": 11,
+          "original_result_sha256": "de9029305054256b589b42057d04150c177cee8a71b9ae2c1e94248b78dfe90e",
+          "referenced_by_frozen_config": true
+        }
+      ]
+    },
+    "task04_input_is_read_only": true,
+    "fixture_reference_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+    "expected_fixture_reference_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+    "selected_pilot_run_ids": [
+      "pilot-S0-01-attempt-1",
+      "pilot-S0-02-attempt-1",
+      "pilot-S0-03-attempt-1",
+      "pilot-S0-04-attempt-1",
+      "pilot-S0-05-attempt-1"
+    ],
+    "reported_pilot_run_ids": [
+      "pilot-S0-01-attempt-1",
+      "pilot-S0-02-attempt-1",
+      "pilot-S0-03-attempt-1",
+      "pilot-S0-04-attempt-1",
+      "pilot-S0-05-attempt-1"
+    ],
+    "pilot_attempt_run_ids": [
+      "pilot-S0-01-attempt-1",
+      "pilot-S0-02-attempt-1",
+      "pilot-S0-03-attempt-1",
+      "pilot-S0-04-attempt-1",
+      "pilot-S0-05-attempt-1"
+    ],
+    "selected_main_run_ids_by_state": {
+      "S0": [
+        "main-S0-01-attempt-1",
+        "main-S0-02-attempt-1",
+        "main-S0-03-attempt-1",
+        "main-S0-04-attempt-1",
+        "main-S0-05-attempt-1"
+      ],
+      "S1": [
+        "main-S1-01-attempt-1",
+        "main-S1-02-attempt-1",
+        "main-S1-03-attempt-1",
+        "main-S1-04-attempt-1",
+        "main-S1-05-attempt-1"
+      ],
+      "S2": [
+        "main-S2-01-attempt-1",
+        "main-S2-02-attempt-1",
+        "main-S2-03-attempt-1",
+        "main-S2-04-attempt-1",
+        "main-S2-05-attempt-1"
+      ],
+      "S3": [
+        "main-S3-01-attempt-1",
+        "main-S3-02-attempt-1",
+        "main-S3-03-attempt-1",
+        "main-S3-04-attempt-1",
+        "main-S3-05-attempt-1"
+      ]
+    },
+    "reported_main_run_ids_by_state": {
+      "S0": [
+        "main-S0-01-attempt-1",
+        "main-S0-02-attempt-1",
+        "main-S0-03-attempt-1",
+        "main-S0-04-attempt-1",
+        "main-S0-05-attempt-1"
+      ],
+      "S1": [
+        "main-S1-01-attempt-1",
+        "main-S1-02-attempt-1",
+        "main-S1-03-attempt-1",
+        "main-S1-04-attempt-1",
+        "main-S1-05-attempt-1"
+      ],
+      "S2": [
+        "main-S2-01-attempt-1",
+        "main-S2-02-attempt-1",
+        "main-S2-03-attempt-1",
+        "main-S2-04-attempt-1",
+        "main-S2-05-attempt-1"
+      ],
+      "S3": [
+        "main-S3-01-attempt-1",
+        "main-S3-02-attempt-1",
+        "main-S3-03-attempt-1",
+        "main-S3-04-attempt-1",
+        "main-S3-05-attempt-1"
+      ]
+    },
+    "selected_main_run_provenance_by_state": {
+      "S0": [
+        {
+          "run_id": "main-S0-01-attempt-1",
+          "run_slot": "main-S0-01",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T16:59:38.634Z",
+          "measurement_end_utc": "2026-12-05T17:04:42.815Z"
+        },
+        {
+          "run_id": "main-S0-02-attempt-1",
+          "run_slot": "main-S0-02",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:30:08.141Z",
+          "measurement_end_utc": "2026-12-05T17:35:12.490Z"
+        },
+        {
+          "run_id": "main-S0-03-attempt-1",
+          "run_slot": "main-S0-03",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:00:24.014Z",
+          "measurement_end_utc": "2026-12-05T18:05:27.525Z"
+        },
+        {
+          "run_id": "main-S0-04-attempt-1",
+          "run_slot": "main-S0-04",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:30:45.531Z",
+          "measurement_end_utc": "2026-12-05T18:35:49.087Z"
+        },
+        {
+          "run_id": "main-S0-05-attempt-1",
+          "run_slot": "main-S0-05",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+          "image_id": "sha256:db1f4114f60241ab1bbfdcb3a99ca1b8813943a7b9863d1bc1a112aeecc8a2c2",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T19:00:57.700Z",
+          "measurement_end_utc": "2026-12-05T19:06:01.231Z"
+        }
+      ],
+      "S1": [
+        {
+          "run_id": "main-S1-01-attempt-1",
+          "run_slot": "main-S1-01",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:07:01.213Z",
+          "measurement_end_utc": "2026-12-05T17:12:07.207Z"
+        },
+        {
+          "run_id": "main-S1-02-attempt-1",
+          "run_slot": "main-S1-02",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:37:28.781Z",
+          "measurement_end_utc": "2026-12-05T17:42:32.232Z"
+        },
+        {
+          "run_id": "main-S1-03-attempt-1",
+          "run_slot": "main-S1-03",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:07:44.000Z",
+          "measurement_end_utc": "2026-12-05T18:12:49.557Z"
+        },
+        {
+          "run_id": "main-S1-04-attempt-1",
+          "run_slot": "main-S1-04",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:38:05.678Z",
+          "measurement_end_utc": "2026-12-05T18:43:09.133Z"
+        },
+        {
+          "run_id": "main-S1-05-attempt-1",
+          "run_slot": "main-S1-05",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+          "image_id": "sha256:e129ce2bff3a7f44592cab4e16df9cbdc8a41d483794605c0f88aa604f250ceb",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T19:08:17.668Z",
+          "measurement_end_utc": "2026-12-05T19:13:21.161Z"
+        }
+      ],
+      "S2": [
+        {
+          "run_id": "main-S2-01-attempt-1",
+          "run_slot": "main-S2-01",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:14:28.483Z",
+          "measurement_end_utc": "2026-12-05T17:19:36.843Z"
+        },
+        {
+          "run_id": "main-S2-02-attempt-1",
+          "run_slot": "main-S2-02",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:44:51.683Z",
+          "measurement_end_utc": "2026-12-05T17:50:00.418Z"
+        },
+        {
+          "run_id": "main-S2-03-attempt-1",
+          "run_slot": "main-S2-03",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:15:08.972Z",
+          "measurement_end_utc": "2026-12-05T18:20:17.426Z"
+        },
+        {
+          "run_id": "main-S2-04-attempt-1",
+          "run_slot": "main-S2-04",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:45:28.153Z",
+          "measurement_end_utc": "2026-12-05T18:50:36.538Z"
+        },
+        {
+          "run_id": "main-S2-05-attempt-1",
+          "run_slot": "main-S2-05",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+          "image_id": "sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T19:15:40.462Z",
+          "measurement_end_utc": "2026-12-05T19:20:48.765Z"
+        }
+      ],
+      "S3": [
+        {
+          "run_id": "main-S3-01-attempt-1",
+          "run_slot": "main-S3-01",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:22:22.889Z",
+          "measurement_end_utc": "2026-12-05T17:27:30.137Z"
+        },
+        {
+          "run_id": "main-S3-02-attempt-1",
+          "run_slot": "main-S3-02",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T17:52:40.024Z",
+          "measurement_end_utc": "2026-12-05T17:57:46.741Z"
+        },
+        {
+          "run_id": "main-S3-03-attempt-1",
+          "run_slot": "main-S3-03",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:23:01.567Z",
+          "measurement_end_utc": "2026-12-05T18:28:08.654Z"
+        },
+        {
+          "run_id": "main-S3-04-attempt-1",
+          "run_slot": "main-S3-04",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T18:53:17.830Z",
+          "measurement_end_utc": "2026-12-05T18:58:24.244Z"
+        },
+        {
+          "run_id": "main-S3-05-attempt-1",
+          "run_slot": "main-S3-05",
+          "attempt": 1,
+          "repeat_reason": null,
+          "retry_reason": null,
+          "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+          "image_id": "sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d",
+          "fixture_checksum": "d2a0ff52936d7fd4189cce62968926fc",
+          "config_hash": "6e8f9c8fc06a70d15d11f9372fa0ece6b9f8ebb3a212de6cfbe86a9a024f9b3c",
+          "target_rps": 1,
+          "measurement_start_utc": "2026-12-05T19:23:27.420Z",
+          "measurement_end_utc": "2026-12-05T19:28:33.842Z"
+        }
+      ]
+    },
+    "static_metric_provenance_by_state": {
+      "S0": {
+        "state_commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+        "x5_complexity": 16,
+        "source_provenance": [
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventConflictAnalyzer.java",
+            "commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+            "sha256": "8f1b37d16a815509ee4dbf30db37ad4f10ceede590058293aa195f76cf5d16ee"
+          },
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventServiceImpl.java",
+            "commit_sha": "bd5b81a58b2203a06877208dd8a51326b707845e",
+            "sha256": "d1fe1d0c51db0315d470963ea97daeb9e047f4b625247f265b96b3baa197c2c8"
+          }
+        ],
+        "checkstyle_version": "10.20.0",
+        "counting_options": {
+          "max": 0,
+          "switchBlockAsSingleDecisionPoint": false,
+          "decisionTokens": [
+            "LITERAL_WHILE",
+            "LITERAL_DO",
+            "LITERAL_FOR",
+            "LITERAL_IF",
+            "LITERAL_SWITCH",
+            "LITERAL_CASE",
+            "LITERAL_CATCH",
+            "QUESTION",
+            "LAND",
+            "LOR"
+          ],
+          "analyzedDeclarations": [
+            "METHOD_DEF"
+          ]
+        }
+      },
+      "S1": {
+        "state_commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+        "x5_complexity": 16,
+        "source_provenance": [
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventConflictAnalyzer.java",
+            "commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+            "sha256": "f1fc609842886bb0102cdedcbb06cea47ca57627246d579e4c732e5b65c62afb"
+          },
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventServiceImpl.java",
+            "commit_sha": "8c98e9304820724fb76d2a995116aad1eae5ef70",
+            "sha256": "d1fe1d0c51db0315d470963ea97daeb9e047f4b625247f265b96b3baa197c2c8"
+          }
+        ],
+        "checkstyle_version": "10.20.0",
+        "counting_options": {
+          "max": 0,
+          "switchBlockAsSingleDecisionPoint": false,
+          "decisionTokens": [
+            "LITERAL_WHILE",
+            "LITERAL_DO",
+            "LITERAL_FOR",
+            "LITERAL_IF",
+            "LITERAL_SWITCH",
+            "LITERAL_CASE",
+            "LITERAL_CATCH",
+            "QUESTION",
+            "LAND",
+            "LOR"
+          ],
+          "analyzedDeclarations": [
+            "METHOD_DEF"
+          ]
+        }
+      },
+      "S2": {
+        "state_commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+        "x5_complexity": 16,
+        "source_provenance": [
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventConflictAnalyzer.java",
+            "commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+            "sha256": "f1fc609842886bb0102cdedcbb06cea47ca57627246d579e4c732e5b65c62afb"
+          },
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventServiceImpl.java",
+            "commit_sha": "cdb94011ececc0aa27c2bb971d054237a5e7423a",
+            "sha256": "743839e1703abab057b427ff0e7128406cf72be7d8ec9eff1caf60dc8026fdf6"
+          }
+        ],
+        "checkstyle_version": "10.20.0",
+        "counting_options": {
+          "max": 0,
+          "switchBlockAsSingleDecisionPoint": false,
+          "decisionTokens": [
+            "LITERAL_WHILE",
+            "LITERAL_DO",
+            "LITERAL_FOR",
+            "LITERAL_IF",
+            "LITERAL_SWITCH",
+            "LITERAL_CASE",
+            "LITERAL_CATCH",
+            "QUESTION",
+            "LAND",
+            "LOR"
+          ],
+          "analyzedDeclarations": [
+            "METHOD_DEF"
+          ]
+        }
+      },
+      "S3": {
+        "state_commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+        "x5_complexity": 16,
+        "source_provenance": [
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventConflictAnalyzer.java",
+            "commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+            "sha256": "8f1b37d16a815509ee4dbf30db37ad4f10ceede590058293aa195f76cf5d16ee"
+          },
+          {
+            "path": "src/main/java/io/backend/lined/event/service/EventServiceImpl.java",
+            "commit_sha": "680e7c149166a70700421433c45531c53d2f7563",
+            "sha256": "743839e1703abab057b427ff0e7128406cf72be7d8ec9eff1caf60dc8026fdf6"
+          }
+        ],
+        "checkstyle_version": "10.20.0",
+        "counting_options": {
+          "max": 0,
+          "switchBlockAsSingleDecisionPoint": false,
+          "decisionTokens": [
+            "LITERAL_WHILE",
+            "LITERAL_DO",
+            "LITERAL_FOR",
+            "LITERAL_IF",
+            "LITERAL_SWITCH",
+            "LITERAL_CASE",
+            "LITERAL_CATCH",
+            "QUESTION",
+            "LAND",
+            "LOR"
+          ],
+          "analyzedDeclarations": [
+            "METHOD_DEF"
+          ]
+        }
+      }
+    },
+    "invalid_or_unselected_run_count": 0
+  },
+  "status": "incomplete",
+  "frozen_model": {
+    "approved_aggregate_rps": 1,
+    "cpu_bound_formula": "3400 / (0.99 * R)",
+    "x3_bound": 3434.343434343434,
+    "metrics": [
+      {
+        "id": "x1",
+        "field": "x1_ms",
+        "name": "Conflict detection P95 response time",
+        "unit": "ms",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 1000,
+        "normalization": {
+          "lower": 0,
+          "upper": 2000
+        },
+        "weight": 0.20666666666666667,
+        "weightFraction": "62/300",
+        "rank": "2–3 tied",
+        "bound_status": "configured"
+      },
+      {
+        "id": "x2",
+        "field": "x2_ms",
+        "name": "Free-slot calculation P95 response time",
+        "unit": "ms",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 1000,
+        "normalization": {
+          "lower": 0,
+          "upper": 2000
+        },
+        "weight": 0.20666666666666667,
+        "weightFraction": "62/300",
+        "rank": "2–3 tied",
+        "bound_status": "configured"
+      },
+      {
+        "id": "x3",
+        "field": "x3_cpu_ms_per_success",
+        "name": "Backend and database CPU time per successful HTTP request",
+        "unit": "CPU ms/request",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 3434.343434343434,
+        "normalization": {
+          "lower": 0,
+          "upper": 6868.686868686868
+        },
+        "weight": 0.09,
+        "weightFraction": "27/300",
+        "rank": "4",
+        "bound_status": "configured"
+      },
+      {
+        "id": "x4",
+        "field": "x4_error_pct",
+        "name": "Failed HTTP request rate",
+        "unit": "%",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 1,
+        "normalization": {
+          "lower": 0,
+          "upper": 2
+        },
+        "weight": 0.45666666666666667,
+        "weightFraction": "137/300",
+        "rank": "1",
+        "bound_status": "configured"
+      },
+      {
+        "id": "x5",
+        "field": "x5_complexity",
+        "name": "Maximum method-level cyclomatic complexity",
+        "unit": "count",
+        "optimizationDirection": "lower",
+        "boundDirection": "upper",
+        "bound": 10,
+        "normalization": {
+          "lower": 1,
+          "upper": 19
+        },
+        "weight": 0.04,
+        "weightFraction": "12/300",
+        "rank": "5",
+        "bound_status": "configured"
+      }
+    ],
+    "roc_weights": {
+      "x1": 0.20666666666666667,
+      "x2": 0.20666666666666667,
+      "x3": 0.09,
+      "x4": 0.45666666666666667,
+      "x5": 0.04
+    },
+    "roc_weight_fractions": {
+      "x1": "62/300",
+      "x2": "62/300",
+      "x3": "27/300",
+      "x4": "137/300",
+      "x5": "12/300"
+    },
+    "equal_weights": {
+      "x1": 0.2,
+      "x2": 0.2,
+      "x3": 0.2,
+      "x4": 0.2,
+      "x5": 0.2
+    },
+    "pilot_change_thresholds": {
+      "x1": {
+        "value": 617.5257999999999,
+        "minimum": 85.77524999999997,
+        "maximum": 703.3010499999999,
+        "pilot_values": [
+          136.16504999999995,
+          220.55124999999995,
+          703.3010499999999,
+          101.42379999999987,
+          85.77524999999997
+        ],
+        "status": "complete"
+      },
+      "x2": {
+        "value": 2725.8193499999998,
+        "minimum": 1270.8694,
+        "maximum": 3996.68875,
+        "pilot_values": [
+          1284.24125,
+          1921.9279999999999,
+          3996.68875,
+          1326.3160999999998,
+          1270.8694
+        ],
+        "status": "complete"
+      },
+      "x3": {
+        "value": 239.18970142857165,
+        "minimum": 1116.69987,
+        "maximum": 1355.8895714285716,
+        "pilot_values": [
+          1116.69987,
+          1252.7814166666667,
+          1355.8895714285716,
+          1256.27655,
+          1202.25803
+        ],
+        "status": "complete"
+      },
+      "x4": {
+        "value": 4.333333333333333,
+        "minimum": 0,
+        "maximum": 4.333333333333333,
+        "pilot_values": [
+          0,
+          0,
+          4.333333333333333,
+          0,
+          0
+        ],
+        "status": "complete"
+      },
+      "x5": {
+        "value": 0,
+        "minimum": null,
+        "maximum": null,
+        "pilot_values": [],
+        "status": "deterministic_static_metric"
+      },
+      "status": "complete",
+      "selected_run_ids": [
+        "pilot-S0-01-attempt-1",
+        "pilot-S0-02-attempt-1",
+        "pilot-S0-03-attempt-1",
+        "pilot-S0-04-attempt-1",
+        "pilot-S0-05-attempt-1"
+      ],
+      "provenance": {
+        "source": "verified saved Task 05 pilot threshold configuration",
+        "configuration_path": "repository checkout/backend/lined/docs/research/experiment/architecture-state-fitness/pilot-thresholds.json",
+        "configuration_sha256": "f97af143c3a226b4ee0ace851d4edeb5512d0887fc97f645423d53887218b858",
+        "expected_configuration_sha256": "f97af143c3a226b4ee0ace851d4edeb5512d0887fc97f645423d53887218b858",
+        "configuration_sha256_matches_expected": true,
+        "configuration_frozen_at_utc": "2026-12-05T15:34:44.326Z",
+        "source_task04_sha256": "e913ac6429002f84759bf35e84fbe56eff17bc8a7eedbfb79b71634e32d9de73",
+        "pilot_evidence_sha256": "448bce503d45022374b00c08178d823d94ba247ede9f99dce52d48ebe03a4dc5",
+        "selected_run_ids": [
+          "pilot-S0-01-attempt-1",
+          "pilot-S0-02-attempt-1",
+          "pilot-S0-03-attempt-1",
+          "pilot-S0-04-attempt-1",
+          "pilot-S0-05-attempt-1"
+        ],
+        "reported_selected_run_ids": [
+          "pilot-S0-01-attempt-1",
+          "pilot-S0-02-attempt-1",
+          "pilot-S0-03-attempt-1",
+          "pilot-S0-04-attempt-1",
+          "pilot-S0-05-attempt-1"
+        ],
+        "run_slots": [
+          "pilot-S0-01",
+          "pilot-S0-02",
+          "pilot-S0-03",
+          "pilot-S0-04",
+          "pilot-S0-05"
+        ],
+        "frozen_before_main": true,
+        "attempt_run_ids": [
+          "pilot-S0-01-attempt-1",
+          "pilot-S0-02-attempt-1",
+          "pilot-S0-03-attempt-1",
+          "pilot-S0-04-attempt-1",
+          "pilot-S0-05-attempt-1"
+        ],
+        "input_schema_version": "task04-metrics-collection-v1",
+        "pilot_measurements_precede_main": true,
+        "slot_details": [
+          {
+            "run_slot": "pilot-S0-01",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-01-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-01-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          },
+          {
+            "run_slot": "pilot-S0-02",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-02-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-02-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          },
+          {
+            "run_slot": "pilot-S0-03",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-03-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-03-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          },
+          {
+            "run_slot": "pilot-S0-04",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-04-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-04-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          },
+          {
+            "run_slot": "pilot-S0-05",
+            "status": "complete",
+            "selected_run_id": "pilot-S0-05-attempt-1",
+            "selected_attempt": 1,
+            "attempts": [
+              {
+                "run_id": "pilot-S0-05-attempt-1",
+                "attempt": 1,
+                "validity": "valid",
+                "sample_eligible": true,
+                "repeat_reason": null,
+                "retry_reason": null,
+                "failure_classification": "measured_architecture_outcome"
+              }
+            ]
+          }
+        ],
+        "s0_pilot_image_matches_main": true,
+        "selected_pilot_protocol_matches_main": true
+      }
+    },
+    "external_weights_supported": true,
+    "direction_and_bound_direction_supported_independently": true,
+    "frozen_before_main": true
+  },
+  "selected_run_ids": {
+    "pilot_s0": [
+      "pilot-S0-01-attempt-1",
+      "pilot-S0-02-attempt-1",
+      "pilot-S0-03-attempt-1",
+      "pilot-S0-04-attempt-1",
+      "pilot-S0-05-attempt-1"
+    ],
+    "main_by_state": {
+      "S0": [
+        "main-S0-01-attempt-1",
+        "main-S0-02-attempt-1",
+        "main-S0-03-attempt-1",
+        "main-S0-04-attempt-1",
+        "main-S0-05-attempt-1"
+      ],
+      "S1": [
+        "main-S1-01-attempt-1",
+        "main-S1-02-attempt-1",
+        "main-S1-03-attempt-1",
+        "main-S1-04-attempt-1",
+        "main-S1-05-attempt-1"
+      ],
+      "S2": [
+        "main-S2-01-attempt-1",
+        "main-S2-02-attempt-1",
+        "main-S2-03-attempt-1",
+        "main-S2-04-attempt-1",
+        "main-S2-05-attempt-1"
+      ],
+      "S3": [
+        "main-S3-01-attempt-1",
+        "main-S3-02-attempt-1",
+        "main-S3-03-attempt-1",
+        "main-S3-04-attempt-1",
+        "main-S3-05-attempt-1"
+      ]
+    }
+  },
+  "validity": {
+    "task04_schema": "valid",
+    "formal_calibration": "approved",
+    "fixture_identity": "valid",
+    "pilot_evidence": "complete",
+    "main_evidence": "incomplete",
+    "validation_reasons": [
+      "main_state_not_complete:S2",
+      "main_state_not_complete:S3",
+      "main_states_have_incomparable_protocol_identities",
+      "S2_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid",
+      "S3_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid"
+    ]
+  }
+}
