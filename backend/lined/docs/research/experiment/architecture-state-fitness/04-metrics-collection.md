@@ -1,6 +1,6 @@
 # 04 — Automated measurement and evidence collection
 
-Status: approved experimental design; implementation pending.
+Status: implemented on `experiment/architecture-state-metrics`; awaiting review.
 
 ## Objective
 
@@ -29,7 +29,7 @@ Use [Checkstyle CyclomaticComplexity](https://checkstyle.org/checks/metrics/cycl
 
 ### Diagnostics (not additional fitness metrics)
 
-Retain actual rate and mix, dropped iterations, VUs, per-container CPU utilization, memory, container health, SQL busy-retrieval query count and failure classification. They support validity and interpretation; they do not enter F.
+Retain actual rate and mix, dropped iterations, VUs, per-container CPU utilization, memory, container health, SQL busy-retrieval query count and failure classification. They support validity and interpretation; they do not enter F. The Task 03 manifests currently record resource limits, container status/health fields and CPU utilization, but do not record memory usage samples or a SQL busy-retrieval query count. The collector emits explicit nulls and `not_recorded_by_task03` statuses for those unavailable observations.
 
 ## Output contract
 
@@ -40,7 +40,27 @@ Provide a machine-readable run table (CSV or JSON), using consistent fields:
 - `attempted_requests, successful_requests, failed_requests, dropped_iterations, backend_cpu_delta_s, db_cpu_delta_s`, per-endpoint counts and observed arrival rate, diagnostics and paths to raw evidence.
 - `validity, invalid_reason`, tool versions, run order and relevant environment metadata. Use explicit null/missing indicators rather than fabricated zeros; preserve invalid runs and any evidence of genuine overload.
 
+The implementation writes `task04-metrics-collection-v1` JSON with `run_table`, phase summaries, original/A1 calibration decisions, pilot status, S0–S3 main-state summaries, per-method static results and source hashes. It reads raw Task 03 artifacts without modifying them. A k6 counter that emits no raw point is recorded as zero only when both Task 03 manifest count copies are exactly zero; the run row lists those counter names under `zero_count_counters_confirmed_by_manifest`.
+
 Separate calibration, pilot and main records. The pilot sample consists of five valid S0 runs, and each main sample contains five valid comparable runs per state, or an explicit incomplete/noncomparable report. Preserve raw run-level data; for main-state summaries compute each dynamic metric's median of its five per-run values, not a P95 pooled across runs; static metric is the deterministic value. Retain min/max/range as descriptive variability. Do not use MAD or claim statistical significance. The pilot-derived thresholds and all score computations are in [05](05-fitness-evaluation.md).
+
+### Reproduction
+
+From `backend/lined/load-tests/architecture-state-fitness/`, collect a new output from the local Task 03 evidence:
+
+```bash
+node scripts/metrics.mjs collect \
+  --artifacts-dir /absolute/path/to/task03/output \
+  --output-dir /absolute/path/to/new/task04-output
+```
+
+The collector also runs static analysis for all four immutable source commits and writes `metrics-collection.json`. `--artifacts-dir` supports ignored evidence in a different worktree; `--output-dir` must be separate from the source evidence and existing output is never replaced. To collect only the static x5 report, run `node scripts/metrics.mjs static --output-dir /absolute/path/to/new/task04-output`.
+
+Checkstyle 10.20.0 runs from an isolated measurement-only Gradle project. Its pinned decision tokens are recorded in the JSON output; the low `max=0` reporting threshold emits every method for extraction, and the collector excludes constructors and initializers before taking the maximum. The static test fixture validates baseline and decision increments.
+
+The collector marks a pilot or main run valid only when the Task 03 manifest, raw counters, current configuration hash, approved state, fixture/request-sequence hashes, approved resource limits, container identities and CPU windows validate. It also requires a selected calibration rate and an exact target-rate match. Each CPU window must cover the recorded first/last HTTP attempts and satisfy Task 03's bounded-drain policy; exact per-container timestamps and cross-container skew remain in diagnostics. It does not select a calibration rate or start pilot/main runs.
+
+On the read-only Task 03 artifacts available when this implementation was prepared, collection read 43 manifests, found `no_candidate_passed` in both original calibration and amendment A1, found no pilot or main records, and measured x5=16 in each state. Invalid records remain in the run table with their validation reasons.
 
 ## Acceptance criteria
 

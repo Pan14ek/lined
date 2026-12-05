@@ -658,8 +658,9 @@ blocks in the fixed order S0, S1, S2, S3, for twenty main runs. Both require a s
 calibration. Use `--resume` after an interrupted or invalid attempt; completed valid runs are
 skipped, while a new attempt is written to a new directory and cites the previous failure reason.
 The orchestration stops at the first invalid/infrastructure-failed attempt and preserves all
-earlier evidence. Do not run the full pilot or main phases until Task 04's measurement pipeline is
-ready and reviewed.
+earlier evidence. The current original calibration and amendment A1 both record `no_candidate_passed`
+with no selected rate. Do not run formal pilot or main phases until a calibration decision approves
+a frozen rate and the Task 04 collector has been reviewed.
 
 ### Arrival model and timing policy
 
@@ -706,11 +707,48 @@ CPU counter values and timestamps, CPU deltas/utilization, VU statistics, genera
 diagnostics, tool versions, validity, and failure classification. Values unavailable in a failed
 run remain null with a reason; they are not replaced with zero.
 
-The raw evidence is sufficient for Task 04 to compute x1/x2 from the tagged measured
-`endpoint_response_duration_ms` observations and x3 from the backend/database CPU deltas and
-successful request count. When a run has zero successful requests, x3 is undefined, never zero.
-This PR does not aggregate five-run medians, calculate x4/x5, implement
-pilot variability limits, or compute Task 05 fitness scores.
+Task 04 now reads these artifacts without modifying them. It preserves the k6 P95 convention,
+reconciles raw and manifest counters, computes x1–x4, and measures x5 from the immutable S0–S3
+source commits. When a run has zero successful requests, x3 is null with an explicit reason.
+Task 04 also emits five-run summaries only when a state has five valid, comparable main runs; it
+does not compute Task 05 fitness scores.
+
+### Task 04 metrics collection
+
+Run from this harness directory. Use an output directory separate from the Task 03 artifacts; the
+collector creates a new `metrics-collection.json` and refuses to replace an existing file.
+
+```bash
+node scripts/metrics.mjs collect \
+  --artifacts-dir /absolute/path/to/task03/output \
+  --output-dir /absolute/path/to/new/task04-output
+```
+
+The explicit artifact path supports ignored Task 03 output in another Git worktree. For x5 only:
+
+```bash
+node scripts/metrics.mjs static --output-dir /absolute/path/to/new/task04-output
+```
+
+The JSON output includes the per-run table, raw evidence paths, phase summaries, original and A1
+calibration decisions, S0–S3 static per-method results and main-state summaries. Calibration,
+diagnostic and smoke records never enter main summaries. Main summaries contain medians of five
+run-level values plus minimum, maximum and range; incomplete or noncomparable samples remain
+explicitly incomplete.
+
+The collector records the Checkstyle version, decision tokens, counting options, source commit and
+SHA-256 for every analyzed source file. Its standalone Gradle project uses Checkstyle 10.20.0 and
+does not alter product Checkstyle or SpotBugs gates. The test fixture checks method extraction and
+excludes constructor/initializer complexity.
+
+The saved Task 03 artifacts currently contain 43 manifests, no pilot or main runs, and no selected
+rate in either calibration decision. Collection measured x5=16 in each state. Some Task 03 records
+remain evidence-invalid; their raw records and reasons are preserved. The Task 04 collector does
+not start workload phases or change the calibration decision.
+
+Task 03 manifests include container resource limits/status and CPU utilization but do not include
+memory usage samples or a SQL busy-retrieval query count. The output reports those as unavailable
+instead of deriving or inventing values.
 
 ### Validation status and limitations
 
