@@ -182,3 +182,77 @@ were made.
 
 A1 did not clear the calibration blocker. Task 04 review remains a prerequisite for any formal
 pilot or main run.
+
+## Approved protocol amendment A2 — 2026-12-05
+
+The research owner explicitly approved A2 and the selection of 1 aggregate RPS on 2026-12-05.
+This approval was recorded after the original and A1 calibration decisions and before any pilot or
+main measurement. The protocol amendment changes workload selection only: endpoint P95 is still
+measured and recorded, while its 1,000 ms limit remains unchanged in the architecture fitness
+evaluation.
+
+The original result hash is
+`de9029305054256b589b42057d04150c177cee8a71b9ae2c1e94248b78dfe90e`. The A1 result hash is
+`f4a68736ebe54834e9a4bb5e55fc09ac37b66510405ae54136937018a71742bb`. A1's recorded
+`original_result_sha256` matches the original result hash. The A2 result records both source paths
+and hashes and retains the run IDs, evidence references, and historical per-run config hashes.
+Neither original result nor A1 was edited.
+
+Historical config-hash differences were also reproduced from the corresponding Task 03 source
+snapshots. All five original run-manifest hashes match the run-specific hash inputs at commit
+`92baced`; all six A1 run-manifest hashes match the inputs at `34a7bd5`. The current frozen hash,
+`be10a89b9ca3715d4413d768cde93c0b5c16013cf1336785535ab2a0005d3b0d`, matches the Task 03 frozen
+hash inputs at `714c4fb`. These values differ by design: run-manifest hashes include the target
+rate and run parameters such as request timeout and graceful drain, while the frozen config uses
+Task 03's separate formal-calibration hash contract and the current harness source. Changes to
+`experiment.json`, `experiment.mjs`, `calibration.mjs`, and `runner.mjs` between the historical
+snapshots explain the original/A1 source-hash split. The A2 result preserves the hashes exactly as
+recorded in each manifest.
+
+### Revised workload-selection criteria
+
+A candidate passes A2 only when its failed-request rate is at most 1%, mean CPU utilization of each
+container is at most 85% of its allocation, no arrivals are dropped, the full 50/50 schedule is
+sustained exactly, and all measurement evidence is valid and complete. Both endpoint P95 values
+remain required evidence but no longer decide workload selection. The dataset, fixture checksum,
+container limits, S0–S3 snapshots, request mix, warmup, measurement duration, timeout, drain, VU
+limits, pilot/main counts, five fitness metrics, admissible bounds, and ROC weights remain fixed.
+
+The distinction is deliberate: calibration chooses a workload that can be delivered and compared
+reliably; fitness admissibility evaluates whether an architecture meets the quality bounds. An
+initial architecture can be inadmissible and still serve as the baseline for a controlled
+comparison. A2 does not make S0's observed quality violations disappear.
+
+### Re-evaluation of all eleven historical rates
+
+The read-only evaluator validated each result reference, state identity, fixture and request
+sequence, raw request counts and endpoint percentiles, CPU counter arithmetic, resource limits,
+and arrival schedule. It made no new measurements.
+
+| Aggregate RPS | Attempts | Failed rate | Backend CPU | PostgreSQL CPU | Conflicts P95 (ms) | Free-slots P95 (ms) | A2 result |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | 300 | 0% | 2.67% | 58.32% | 108.59 | 1,370.84 | Pass; selected |
+| 2 | 600 | 86.67% | 2.54% | 98.56% | 4,002.10 | 4,002.19 | Fail: errors and PostgreSQL CPU |
+| 5 | 1,500 | 99.87% | 3.67% | 99.98% | 4,003.34 | 4,003.32 | Fail: errors and PostgreSQL CPU |
+| 10 | 3,000 | 100% | 2.75% | 100.01% | 4,003.75 | 4,003.44 | Fail: errors and PostgreSQL CPU |
+| 15 | 4,500 | 100% | 2.78% | 100.00% | 4,002.53 | 4,002.32 | Fail: errors and PostgreSQL CPU |
+| 20 | 6,000 | 100% | 3.28% | 99.99% | 4,003.39 | 4,003.49 | Fail: errors and PostgreSQL CPU |
+| 25 | 7,500 | 100% | 2.92% | 100.01% | 4,002.58 | 4,002.51 | Fail: errors and PostgreSQL CPU |
+| 50 | 15,000 | 100% | 2.98% | 100.00% | 4,001.15 | 4,001.10 | Fail: errors and PostgreSQL CPU |
+| 100 | 30,000 | 100% | 3.14% | 100.01% | 4,000.28 | 4,000.49 | Fail: errors and PostgreSQL CPU |
+| 200 | 60,000 | 100% | 3.43% | 99.98% | 4,000.05 | 4,000.04 | Fail: errors and PostgreSQL CPU |
+| 400 | 120,000 | 100% | 5.12% | 100.00% | 3,999.69 | 3,999.69 | Fail: errors and PostgreSQL CPU |
+
+The original result and A1 still report `no_candidate_passed` under their original criteria.
+Under A1, the 1 RPS candidate passed error, CPU, and schedule gates but failed the old
+free-slots P95 limit; every higher rate failed the error and CPU limits as well. Under A2, the
+1 RPS candidate is the highest verified pass because its request failure rate, both CPU values,
+drop count, and scheduled arrival counts satisfy the revised workload criteria. Its free-slots
+P95 remains above 1,000 ms and therefore remains a fitness-bound violation. No claim is made that
+1 RPS is maximum capacity or that S0 satisfies all fitness bounds.
+
+The frozen configuration references the A2 result path and SHA-256, selected rate, unchanged
+fixture checksum, and current Task 03 configuration hash. It was generated from the final A2
+implementation and is accepted by the Task 03 frozen-config contract and the Task 04 A2 provenance
+contract. The post-merge read-only verification command is documented in the load-test README.
+Pilot and main measurements remain unstarted.
