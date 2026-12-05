@@ -38,7 +38,7 @@ to choose the domain, then open the document needed for the change.
 
 ## Research
 
-- [Architecture-state fitness experiment](research/experiment/experiment-tasks.md#architecture-state-fitness-experiment): five implementation specifications for the controlled S0–S3 comparison (separate from the adaptive fitness experiment); [Task 01 state manifest](research/experiment/architecture-state-fitness/state-manifest.md).
+- [Architecture-state fitness experiment](research/experiment/experiment-tasks.md#architecture-state-fitness-experiment): five implementation specifications for the controlled S0–S3 comparison; [Task 01 state manifest](research/experiment/architecture-state-fitness/state-manifest.md); [S0 pilot results and frozen thresholds](research/experiment/architecture-state-fitness/06-pilot-results.md).
 
 - [Experiment roadmap](research/experiment/experiment-tasks.md), [plan](research/experiment/experiment-plan.md), [results reporting](research/experiment/experiment-results-reporting.md), [concurrency audits](research/experiment/audits/), and the [private-item cross-surface audit](research/experiment/audits/private-item-cross-surface-audit.md)
 - [Runtime platform](research/platform/): containerization, kind, workload, telemetry, scenarios, SLOs, and [DynamoDB metrics storage](research/platform/dynamodb-metrics-store.md)

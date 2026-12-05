@@ -1,6 +1,6 @@
 # 04 — Automated measurement and evidence collection
 
-Status: review fixes implemented on `experiment/architecture-state-metrics`; awaiting review.
+Status: implementation merged via Task 04 review PR #175. The 2026-12-05 S0 pilot collection validated all five slots; see [06 — S0 pilot results](06-pilot-results.md).
 
 ## Objective
 
@@ -68,7 +68,7 @@ Checkstyle 10.20.0 runs from an isolated measurement-only Gradle project. Its pi
 
 The collector marks a pilot or main run valid only when the Task 03 manifest, raw counters, current configuration hash, approved state, fixture/request-sequence hashes, approved resource limits, container identities and CPU windows validate. It also requires a valid frozen calibration file and an exact target-rate/fixture match. Each CPU window must cover the recorded first/last HTTP attempts and satisfy Task 03's bounded-drain policy; exact per-container timestamps and cross-container skew remain in diagnostics. It does not select a calibration rate or start pilot/main runs.
 
-On the read-only Task 03 artifacts used to validate these review fixes, collection read 43 manifests: 23 evidence-valid and 20 evidence-invalid (including 18 older smoke records and two calibration attempts). Both original calibration and amendment A1 report `no_candidate_passed`; no `frozen-config.json` exists, so the formal run gate remains closed. No pilot or main records exist. x5 remains 16 in each state. Invalid records and their validation reasons remain in the run table.
+Historical validation snapshot: the pre-A2 review fixture contained 43 manifests, 23 evidence-valid and 20 evidence-invalid. At that point the original calibration and A1 reported no passing candidate, no frozen configuration existed, and no pilot or main records existed. This describes the earlier fixture only. The current approved gate is A2 at 1 RPS. On 2026-12-05 the collector read 16 preserved calibration and pilot records, all evidence-valid, including five valid comparable S0 pilot slots and no main records. Results and frozen thresholds are recorded in [06](06-pilot-results.md). x5 remains 16 in each state; historical invalid records and reasons remain preserved.
 
 ## Acceptance criteria
 

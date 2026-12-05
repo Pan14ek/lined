@@ -1,6 +1,6 @@
 # 05 — Architecture-state fitness evaluation and comparison
 
-Status: implemented in the isolated architecture-state fitness harness. The evaluator and tests are complete. The empirical study remains blocked because neither calibration selected an approved aggregate rate and there are no formal pilot or main measurements.
+Status: implemented and merged via Task 05 PR #175. A2 approved 1 aggregate RPS; five valid S0 pilot runs were collected and thresholds frozen on 2026-12-05. Main measurements remain unstarted; see [06 — S0 pilot results](06-pilot-results.md).
 
 ## Objective and scope
 
@@ -135,18 +135,20 @@ node --test scripts/lib/*.test.mjs
 
 The implementation uses the existing zero-dependency ESM harness conventions.
 
-## Implementation and verification status
+## Implementation and measurement status
 
-- The Task 05 mathematical model and Task 04 evaluator are implemented under the harness scripts/lib/ directory; the CLI is scripts/fitness.mjs.
-- Automated tests cover both bound directions, both normalization directions, clipping and preserved deviations, tied ROC ranks and exact weights, weight validation, generalized fitness, invalid/missing values and numeric zero, percent units, pilot ranges, exact epsilon equality, all four transition classes, partial P/N retention, aggregate masking of a constraint violation, admissible deterioration, separate admissibility and transition classification, equal-weight direction sensitivity, missing/ambiguous slots, incomplete pilot/main evidence, incompatible adjacent states, independently valid adjacent pairs, missing intermediate states, missing calibration, summary reconciliation, static method/source integrity, authentication-only retry handling, saved threshold freezing and reuse, null violation magnitudes, and read-only input handling.
-- The full existing harness test command passed: 81 tests, 0 failures, on Node v24.22.1.
-- A read-only evaluation was run against the locally available Task 04 collection with SHA-256 3beb533328a82bb9aa168807ca1b69bb1b9685fb78d05f8b3cde3ae52c0590ad. The input hash was unchanged after evaluation.
-- That Task 04 collection contains 43 run records (23 valid, 20 invalid), no pilot or main records, no approved frozen rate, and no_candidate_passed in both the original calibration and amendment A1. The formal run gate is closed.
-- The static x5 value is 16 in each state. It is a known violation of the approved bound 10 (d = -6), so all four states are reported Inadmissible with incomplete admissibility evidence. No x1–x4 state medians, epsilon values, transition classifications, or generalized fitness scores are claimed. No empirical comparison or sensitivity conclusion is reported.
-- Synthetic fixtures are used only by automated tests. Their outputs are not research results.
+- The Task 05 model, Task 04 evidence evaluator, and CLI are implemented and merged via PR #175.
+- The requested harness command passed on 2026-12-05: 91 tests, 0 failures, Node v24.22.1.
+- A2 selected 1 RPS without changing the original or A1 results. The frozen rate and fixture identity were verified before the pilot.
+- All five S0 pilot slots passed Task04 evidence validation. Task05 thresholds are frozen from those observations. Task04 input SHA-256: e913ac6429002f84759bf35e84fbe56eff17bc8a7eedbfb79b71634e32d9de73. Threshold SHA-256: f97af143c3a226b4ee0ace851d4edeb5512d0887fc97f645423d53887218b858. See [06 — S0 pilot results](06-pilot-results.md).
+- Main measurements remain unstarted. No fitness evaluation, state comparison, transition classification, or empirical superiority claim is available.
 
-## Current blockers and limitations
+### Historical implementation-validation snapshot
 
-The original calibration and amendment A1 both selected no passing candidate. There is no approved frozen aggregate request rate, so b3 cannot be calculated. There are no formal five-run S0 pilot slots and no five-run main slots per state. Do not select a rate, relax calibration criteria, freeze a fabricated configuration, or substitute calibration, smoke, or test data for pilot/main evidence. The evaluator does not start workloads or create missing observations.
+The earlier review snapshot contained 43 Task04 records (23 valid, 20 invalid), no approved frozen rate, and no pilot or main runs. It predates A2 and the pilot and is retained as implementation history. The original calibration and A1 still report no_candidate_passed.
 
-The static x5 violation is available from Task 04 independently of the missing dynamic measurements. It makes the states known Inadmissible, but it does not provide enough evidence for F or a full state comparison. The tests establish implementation behavior only; they do not establish empirical superiority, statistical significance, or generalizability.
+### Current limitations and readiness
+
+The deterministic x5 value is 16 against the fixed upper bound 10, a known violation. Pilot epsilons for x1–x4 are descriptive ranges of five observations, not statistical significance or generalizability. Slot 3's free-slot timeouts contribute to x2 and x4 and remain in the sample. Container memory samples and SQL busy-retrieval query counts were not recorded and remain unavailable.
+
+The threshold artifact is committed with the pilot report before any future main measurements. Evaluation requires the saved artifact and its recorded SHA-256, and only valid comparable main evidence. Synthetic fixtures remain test-only.
