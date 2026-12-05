@@ -1,6 +1,6 @@
 # 03 — k6 workload, environment and run protocol
 
-Status: approved experimental design; implementation pending.
+Status: approved experimental design; Task 03 harness implemented and calibration selection amended by A2 on 2026-12-05.
 
 ## Objective
 
@@ -39,6 +39,26 @@ Test aggregate rates of 25, 50, 100, 200 and 400 requests/s. Select the highest 
 - No dropped iterations; the host generator actually sustains the arrival schedule.
 
 Use the same two-minute warmup / five-minute measurement scheme. If no rate passes, report the blocker; do not silently alter criteria or dataset. If all pass, 400 is the highest tested passing rate, not proven maximum capacity. Freeze R, workload input sequence, request timeout, VU budget and configuration after calibration. Keep all calibration evidence separately. Do not recalibrate to make a later state pass.
+
+### Approved Amendment A2 — workload selection and admissibility
+
+After the original calibration and A1 had both completed with no passing candidate, and before any S0 pilot or main measurement, the research owner explicitly approved Amendment A2 and the selection of 1 aggregate RPS on 2026-12-05.
+
+Calibration selects a repeatable workload for comparing architecture states. It does not decide whether S0 satisfies the architecture fitness requirements. A state may violate a quality bound and still be the initial state in a controlled comparison; its measured violations remain part of the result.
+
+A2 removes the endpoint P95 <= 1,000 ms condition from workload selection only. The revised selection criteria are:
+
+- Failed request rate <= 1%.
+- Mean CPU utilization of each measured container <= 85% of its allocated CPU capacity.
+- Zero dropped iterations.
+- Exact sustained arrival schedule and 50/50 endpoint split.
+- Valid and complete measurement evidence.
+
+Both endpoint P95 measurements must still be collected and recorded for every candidate. The P95 <= 1,000 ms fitness bounds, all other fitness bounds, the five metrics, normalization and ROC weights in [05](05-fitness-evaluation.md) remain unchanged. In particular, a workload-selection pass does not make an architecture state admissible.
+
+The A2 command re-evaluates the five original rates and six A1 rates from their preserved manifests and raw k6 evidence. The original result and A1 result remain unchanged and each continues to report `no_candidate_passed`. A2 selects the highest verified passing rate, writes `output/calibration/amendments/A2/result.json`, and creates `output/calibration/frozen-config.json` only after evidence and source hashes validate. It performs no new calibration measurements.
+
+The verified selection is 1 aggregate RPS: 300 attempted and successful requests, 0% failures, zero dropped iterations, backend mean CPU 2.67%, and PostgreSQL mean CPU 58.32%. Both P95 values remain recorded: conflicts 108.59 ms and free-slots 1,370.84 ms. The free-slots P95 exceeds its fitness bound, so this selection does not claim that S0 satisfies all fitness bounds. One RPS is the highest tested rate that passes the revised workload criteria; it is not a maximum-capacity estimate.
 
 ## Repeated runs
 
