@@ -2,11 +2,13 @@
 
 ## Result status
 
-The 20 planned main measurements completed in five fixed S0 → S1 → S2 → S3 blocks. Task 04 selected five valid, comparable slots for every state; no retries or invalid attempts were needed. The measured outcomes are strongly state-dependent: S0/S1 served all requests, while S2/S3 timed out on all measured requests.
+All 20 planned main measurements completed in five fixed S0 → S1 → S2 → S3 blocks. Task 04 selected five valid, comparable slots for every state; no retries or invalid attempts were needed. S0/S1 served all requests, while S2/S3 timed out on all measured requests.
 
-Task 05 evaluation status is **incomplete**. The five S2 and five S3 runs had no successful HTTP requests, so CPU time per successful request (x3) is undefined for those states. Task 05 retains the observed x1, x2, x4, and x5 results, but leaves S2/S3 generalized fitness and full transition classifications null. No missing values are imputed.
+The measurement execution is complete; the generalized fitness evaluation is **incomplete** for S2/S3. Those five runs per state had no successful HTTP requests, so CPU time per successful request (x3) is undefined and their generalized fitness and full transition classifications remain null. No missing values are imputed. Their observed x1, x2, x4, and x5 results still reveal known violations: x1, x2, x4, and x5 exceed their bounds, while x3 is unassessed.
 
-All four states are inadmissible under the frozen bounds. S0/S1 violate x2 and x5; S2/S3 have known violations in x1, x2, x4, and x5, with x3 unassessed. The available S0 → S1 generalized fitness changes are small and positive, but the transition classifier reports Stable.
+All four states are inadmissible under the frozen bounds. S0/S1 violate x2 and x5. S2/S3 have the known x1, x2, x4, and x5 violations despite their undefined x3.
+
+For S2/S3, the x1/x2 medians near 4002 ms represent failed request durations at the configured 4000 ms timeout, including observed overhead. They are timeout observations, not successful-response latency measurements.
 
 ## Experimental protocol and environment
 
@@ -77,6 +79,19 @@ Dynamic values are the five-run medians. The table gives median, minimum, maximu
 | S3 | Cyclomatic complexity (x5) | count | 16.000 | 16.000 | 16.000 | 0.000 | deterministic_static_metric |
 
 S0 and S1 each have five complete run-level measurements for x1–x4. S2 and S3 each have five valid, comparable run slots, but x3 has no value because all requests failed. x5 is 16 for every state, with range 0.
+
+## CPU utilization diagnostic
+
+Task 04 records each container's mean CPU utilization over its aligned CPU-counter interval, divided by its allocated two-core capacity. The interval includes the bounded request drain. The table reports the median and min–max of those five per-run utilization values; CPU utilization is a diagnostic and is not x3 or an additional fitness metric.
+
+| State | Backend CPU utilization, median (min–max) | PostgreSQL CPU utilization, median (min–max) |
+|:---:|---:|---:|
+| S0 | 2.556% (2.486–3.291%) | 53.126% (53.018–56.422%) |
+| S1 | 2.627% (2.593–3.287%) | 52.792% (52.748–54.312%) |
+| S2 | 2.132% (1.925–3.279%) | 99.992% (99.983–100.011%) |
+| S3 | 2.037% (2.008–2.611%) | 100.006% (99.995–100.027%) |
+
+PostgreSQL was at approximately its two-core limit in every S2/S3 run, while backend CPU remained near 2%. S0/S1 use one group query to retrieve busy intervals; S2/S3 use a separate retrieval call per distinct lobby member. The saturation is associated with the per-member retrieval states and coincides with their all-timeout outcomes. Task 04 records `sql_busy_retrieval_query_count_status=not_recorded_by_task03` and has no query plans for these runs, so the experiment does not establish a SQL-level root cause or actual runtime query counts.
 
 ## Bounds, signed deviations, and individual fitness
 
@@ -154,7 +169,11 @@ The pilot-based x2 epsilon is 2725.819350 ms, greater than the 1000 ms x2 admiss
 
 Task 04 read 36 records and found 0 evidence-invalid records: 5 original calibration records, 6 A1 calibration records, 5 pilot slots, and 20 main slots. No smoke runs were included. Calibration and pilot records did not enter main-state summaries. The main summaries report five observed slots, five valid comparable slots, no missing slots, no unqualified slots, no duplicate valid attempts, and no retries for each state. Static x5 provenance is valid and equals 16 in S0–S3.
 
-The Task 05 validation status is incomplete with reasons: main_state_not_complete:S2; main_state_not_complete:S3; main_states_have_incomparable_protocol_identities; S2_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid; S3_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid. Direct Task 04 common_protocol_identity records for S0–S3 are identical, and each main run uses the same target rate, configuration hash, fixture checksum, request-sequence hash, scheduled duration, resource limits, and host/tool identity. The generic main_states_have_incomparable_protocol_identities reason appears alongside the incomplete S2/S3 state reasons; it is not supported by a differing identity value in the Task 04 records. The missing x3 evidence is the substantive blocker.
+After correcting the evaluator, Task 05 remains incomplete with reasons `main_state_not_complete:S2`, `main_state_not_complete:S3`, and the S2/S3 x3 incomplete-measurement reasons. It no longer reports `main_states_have_incomparable_protocol_identities`. The original gate treated any `main_*` validation reason as a protocol mismatch, so the metric-incomplete S2/S3 state status caused that false diagnostic. The revised gate evaluates cross-state identities separately while preserving each state's selected-row, protocol, slot, and sample-eligibility checks. All four Task 04 common protocol identity objects and the selected run protocol fields match. Missing x3 remains the substantive blocker for complete S2/S3 fitness.
+
+The corrected evaluation was regenerated from the retained Task 04 input with SHA-256 `50ccb699c54c45fd461bb8d0282560312ff16738ed43b7a14020713a80551518`. The frozen pilot thresholds remain at SHA-256 `f97af143c3a226b4ee0ace851d4edeb5512d0887fc97f645423d53887218b858`. A structured comparison with the pre-fix evaluation found state metrics and scores, known violations, transitions, P/N sets, weight sensitivity, and approach comparisons unchanged; only the false protocol diagnostic was removed. The ignored local Task 03 main-evidence tree still contains 120 files and has aggregate SHA-256 `9736f3606eda58c88596f66efe11d39a405a47e9a39ff41e13ebe20250f4ff10`, calculated from sorted relative paths and each file's SHA-256.
+
+Final review verification passed: `node --test scripts/lib/*.test.mjs` reported 93 tests passed and 0 failed. All ten published files passed `SHA256SUMS`, and every original-source hash in `ORIGINAL-SHA256SUMS` matched the retained Task 04/05 source files. The frozen thresholds, measurements, protocol hashes, workload, fitness bounds, normalization intervals, and weights remain unchanged.
 
 The currently available Docker image IDs used consistently within the five runs per state were:
 
@@ -165,7 +184,9 @@ The currently available Docker image IDs used consistently within the five runs 
 | S2 | cdb94011ececc0aa27c2bb971d054237a5e7423a | lined-architecture-state:s2-cdb9401 | sha256:872cd58c328b03c64d4e84616a0e1eaff5f287b499da0863aba1295cafa18a23 | sha256:8fd1fe502d1363af349090a8084dc816394546948a503ef589aa1ef8f4a4ca77 |
 | S3 | 680e7c149166a70700421433c45531c53d2f7563 | lined-architecture-state:s3-680e7c1 | sha256:35fad3ae4d27f22f24e314c582e8901d9e1e9448f53066be1d195cd544e5684d | sha256:ba33cdea923a9ade47a7b06c0a73decb99cef51d1afbfff438af4299e1723681 |
 
-The pre-existing state manifest lists different Docker image IDs from the images available in this local Docker environment. No image was rebuilt during this experiment; current image labels matched the intended source commits, each state used one stable image ID across its five runs, and S0 matched the pilot image ID. The differing manifest IDs are retained here as a provenance limitation for review.
+The original image IDs remain recorded in `state-manifest.md`. Docker inspection found those four images still present locally but untagged and without an OCI revision label. Each measured image is the current state tag, carries the full source commit in `org.opencontainers.image.revision`, and has the same creation timestamp, all 11 root filesystem layer digests, and all non-label image configuration as its corresponding original image. The Task 03 runner's build command adds that revision label and uses the same state tag; this label changes the image configuration digest, which explains the different image IDs while the root filesystem remains identical. The run manifests bind all five runs per state to the measured image ID and the matching immutable Git commit.
+
+This evidence links the measured images to the intended source snapshots. No separate Docker build log or signed build attestation/source-context digest was retained, so the revision label alone is not a cryptographic attestation of the build context. The exact old and measured image IDs are both preserved in the table above; no historical identifier was overwritten.
 
 S0/S1 measured throughputs were 300/300 successful requests per run. S2/S3 produced 300/300 request failures per run at the configured 4-second timeout, with sustained arrivals and zero dropped iterations. The run manifests classify these as measured architecture outcomes. No valid unfavorable observation was discarded or retried.
 
@@ -203,6 +224,6 @@ For all generated source and published-copy hashes, see [ORIGINAL-SHA256SUMS](ma
 
 ## Interpretation limits
 
-This is five planned measurements per state on one host under one fixed workload. It does not establish statistical significance, generalizability to other hardware or workload rates, or empirical superiority of an evaluation method. The full model evaluation is incomplete because S2/S3 have no successful request denominator for x3. The all-timeout S2/S3 outcomes are still valid evidence and should be treated as severe observed degradation under the measured protocol.
+This is five planned measurements per state on one host under one fixed workload. It does not establish statistical significance, generalizability to other hardware or workload rates, or empirical superiority of an evaluation method. The 20-run execution completed, but the full model evaluation remains incomplete because S2/S3 have no successful-request denominator for x3. Their known x1/x2/x4/x5 constraint violations remain detectable. Their approximately 4002 ms x1/x2 values describe timeout durations at the 4000 ms request timeout, not successful-response latency. PostgreSQL saturation in S2/S3 is observed and associated with the changed per-member retrieval strategy; runtime query counts and query plans were not collected, so a SQL-level cause is unproven.
 
 The report separates direct observations and generated evaluator outputs from interpretation. No architecture snapshot, workload, threshold, metric definition, admissible bound, normalization interval, or weight was changed.

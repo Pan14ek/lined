@@ -24,7 +24,7 @@
 | Five-run S0 pilot | complete |
 | Five-run main samples | incomplete |
 
-Validation reasons: main_state_not_complete:S2, main_state_not_complete:S3, main_states_have_incomparable_protocol_identities, S2_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid, S3_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid
+Validation reasons: main_state_not_complete:S2, main_state_not_complete:S3, S2_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid, S3_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid
 
 ## Frozen model configuration
 

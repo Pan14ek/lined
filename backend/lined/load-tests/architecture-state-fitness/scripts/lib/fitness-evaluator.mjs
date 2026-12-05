@@ -1128,12 +1128,15 @@ export function evaluateTask04Metrics(document, {
       config_hash: row.config_hash,
       fixture_checksum: row.fixture_checksum,
     }))).size === 1;
-  const noMainSelectionErrors = !reasons.some((reason) =>
-    reason.startsWith('main_') || reason.startsWith('static_metric_')
-    || reason.startsWith('run_table_') || reason.startsWith('task04_schema_'));
+  // Metric completeness can fail while selected rows still share a valid protocol identity.
+  // Each state's protocolComparable flag retains its row-selection and identity checks.
+  const allStatesProtocolComparable = STATES.every((state) =>
+    mainSelections[state]?.protocolComparable === true);
+  const noUnscopedSelectionErrors = !reasons.some((reason) =>
+    reason.startsWith('run_table_') || reason.startsWith('task04_schema_'));
   const crossStateComparable = protocolIdentities.length === STATES.length
     && protocolIdentities.every((identity) => stableJson(identity) === stableJson(protocolIdentities[0]))
-    && rowsShareProtocol && noMainSelectionErrors;
+    && rowsShareProtocol && allStatesProtocolComparable && noUnscopedSelectionErrors;
   if (!crossStateComparable) addReason(reasons, 'main_states_have_incomparable_protocol_identities');
   const selectedConfigHashes = [...pilotRows, ...allSelectedMainRows].map((row) => row.config_hash);
   if (selectedConfigHashes.length > 1 && new Set(selectedConfigHashes).size > 1) {

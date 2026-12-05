@@ -330,6 +330,53 @@ function evaluateWithFrozenPilot(document, options = {}) {
   });
 }
 
+function makeTimedOutState(document, state) {
+  const summary = document.main_state_summaries.find((item) => item.state === state);
+  const rows = document.run_table.filter((row) => row.phase === 'main' && row.state === state);
+  const x1Values = [];
+  const x2Values = [];
+  for (const [index, row] of rows.entries()) {
+    row.x1_ms = 4002 + index / 10;
+    row.x2_ms = 4002 + index / 10;
+    row.x3_cpu_ms_per_success = null;
+    row.x4_error_pct = 100;
+    row.successful_requests = 0;
+    row.failed_requests = row.attempted_requests;
+    row.backend_cpu_delta_s = 12;
+    row.db_cpu_delta_s = 600;
+    row.per_endpoint.conflicts.p95_ms = row.x1_ms;
+    row.per_endpoint.free_slots.p95_ms = row.x2_ms;
+    x1Values.push(row.x1_ms);
+    x2Values.push(row.x2_ms);
+  }
+  summary.status = 'complete_runs_metric_evidence_incomplete';
+  summary.dynamic_metrics.x1_ms = { unit: 'ms', ...summarized(x1Values) };
+  summary.dynamic_metrics.x2_ms = { unit: 'ms', ...summarized(x2Values) };
+  summary.dynamic_metrics.x3_cpu_ms_per_success = {
+    unit: 'CPU ms/request',
+    expected_run_count: 5,
+    available_run_count: 0,
+    median: null,
+    minimum: null,
+    maximum: null,
+    range: null,
+    status: 'missing',
+  };
+  summary.dynamic_metrics.x4_error_pct = { unit: '%', ...summarized(rows.map((row) => row.x4_error_pct)) };
+}
+
+function setStateComplexity(document, state, complexity) {
+  const summary = document.main_state_summaries.find((item) => item.state === state);
+  const staticState = document.static_metrics.states.find((item) => item.state === state);
+  summary.x5_complexity.value = complexity;
+  staticState.x5_complexity = complexity;
+  staticState.methods[0].complexity = complexity - 1;
+  staticState.methods[1].complexity = complexity;
+  for (const row of document.run_table.filter((item) => item.phase === 'main' && item.state === state)) {
+    row.x5_complexity = complexity;
+  }
+}
+
 test('complete synthetic fixture evaluates five slots and reconciles all summaries', () => {
   const result = evaluateWithFrozenPilot(makeDocument(), { inputSha256: HASH });
   assert.equal(result.status, 'complete');
@@ -576,7 +623,52 @@ test('static x5 is checked against the method-level results and source hashes', 
   assert.equal(hashResult.states[0].metrics.find((metric) => metric.id === 'x5').value, null);
 });
 
-test('incomparable states cannot produce transition classifications', () => {
+test('undefined metrics preserve protocol comparability and known partial evidence', () => {
+  const document = makeDocument();
+  for (const state of PROTOCOL.run_protocol.main_state_order) {
+    setStateComplexity(document, state, 16);
+  }
+  makeTimedOutState(document, 'S2');
+  makeTimedOutState(document, 'S3');
+
+  const result = evaluateWithFrozenPilot(document);
+  assert.equal(result.status, 'incomplete');
+  assert.equal(result.states[0].generalized_fitness_roc !== null, true);
+  assert.equal(result.states[1].generalized_fitness_roc !== null, true);
+  assert.equal(result.states[2].generalized_fitness_roc, null);
+  assert.equal(result.states[3].generalized_fitness_roc, null);
+  assert.equal(result.states[2].metrics.find((metric) => metric.id === 'x3').value, null);
+  assert.equal(result.states[3].metrics.find((metric) => metric.id === 'x3').value, null);
+  for (const state of result.states.slice(2)) {
+    assert.equal(state.state_admissibility.classification, 'Inadmissible');
+    assert.equal(state.state_admissibility.complete, false);
+    assert.deepEqual(state.state_admissibility.known_violations, ['x1', 'x2', 'x4', 'x5']);
+  }
+  assert.ok(!result.validity.validation_reasons.includes(
+    'main_states_have_incomparable_protocol_identities',
+  ));
+  assert.ok(result.validity.validation_reasons.includes(
+    'S2_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid',
+  ));
+  assert.ok(result.validity.validation_reasons.includes(
+    'S3_x3_cpu_ms_per_success_selected_measurements_incomplete_or_invalid',
+  ));
+
+  const s1ToS2 = result.transitions[2];
+  assert.equal(s1ToS2.status, 'partial_evidence');
+  assert.equal(s1ToS2.comparison_eligible, true);
+  assert.deepEqual(s1ToS2.negative_change_metrics, ['x1', 'x2', 'x4']);
+  assert.equal(s1ToS2.delta_fitness_roc, null);
+  assert.equal(s1ToS2.classification, null);
+  const s2ToS3 = result.transitions[3];
+  assert.equal(s2ToS3.status, 'partial_evidence');
+  assert.equal(s2ToS3.comparison_eligible, true);
+  assert.deepEqual(s2ToS3.positive_change_metrics, []);
+  assert.deepEqual(s2ToS3.negative_change_metrics, []);
+  assert.equal(s2ToS3.classification, null);
+});
+
+test('genuinely incompatible protocol identities cannot produce transition classifications', () => {
   const result = evaluateWithFrozenPilot(makeDocument({ configByState: { S2: 'c'.repeat(64) } }));
   assert.equal(result.states[0].generalized_fitness_roc !== null, true);
   assert.ok(result.validity.validation_reasons.includes('main_states_have_incomparable_protocol_identities'));
@@ -597,6 +689,20 @@ test('incomparable states cannot produce transition classifications', () => {
   assert.equal(result.approach_comparison.state_comparison[2].aggregate_only.delta_from_previous_state, null);
   assert.equal(result.approach_comparison.state_comparison[2].proposed_method.delta_F, null);
   assert.equal(result.actual_main_patterns.some((pattern) => pattern.transition === 'S1->S2'), false);
+});
+
+test('ineligible selected runs still block cross-state protocol comparison', () => {
+  const document = makeDocument();
+  document.run_table.find((row) => row.run_id === 'main-S2-run-0').main_sample_eligible = false;
+
+  const result = evaluateWithFrozenPilot(document);
+  assert.ok(result.validity.validation_reasons.includes(
+    'main_S2_selected_run_not_valid_and_eligible:main-S2-run-0',
+  ));
+  assert.ok(result.validity.validation_reasons.includes('main_states_have_incomparable_protocol_identities'));
+  assert.equal(result.transitions[2].status, 'incomparable_protocol_identity');
+  assert.equal(result.transitions[2].comparison_eligible, false);
+  assert.equal(result.transitions[2].classification, null);
 });
 
 test('a missing intermediate state is never skipped to create a transition', () => {
