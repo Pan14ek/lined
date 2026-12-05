@@ -1,0 +1,53 @@
+plugins {
+  id 'java'
+}
+
+repositories {
+  mavenCentral()
+}
+
+dependencies {
+  runtimeOnly 'com.puppycrawl.tools:checkstyle:10.20.0'
+}
+
+layout.buildDirectory = file("${System.getProperty('java.io.tmpdir')}/lined-task04-checkstyle-build")
+
+tasks.register('measureArchitectureComplexity', JavaExec) {
+  description = 'Runs the isolated Task 04 cyclomatic-complexity measurement.'
+  group = 'verification'
+  classpath = sourceSets.main.runtimeClasspath
+  mainClass = 'com.puppycrawl.tools.checkstyle.Main'
+  ignoreExitValue = true
+  systemProperty 'user.language', 'en'
+  systemProperty 'user.country', 'US'
+
+  doFirst {
+    def sourcesProperty = project.findProperty('sourceFiles')
+    def reportProperty = project.findProperty('reportFile')
+    if (!sourcesProperty || !reportProperty) {
+      throw new GradleException('Pass -PsourceFiles and -PreportFile to the measurement task.')
+    }
+
+    def sourceFiles = sourcesProperty.toString().split(java.util.regex.Pattern.quote(File.pathSeparator))
+    if (sourceFiles.length == 0 || sourceFiles.any { !file(it).isFile() }) {
+      throw new GradleException('Every supplied Checkstyle source file must exist.')
+    }
+
+    def report = file(reportProperty.toString())
+    report.parentFile.mkdirs()
+    report.delete()
+    args = [
+      '-c', file('../checkstyle-architecture-complexity.xml').absolutePath,
+      '-f', 'xml',
+      '-o', report.absolutePath,
+    ] + sourceFiles.toList()
+  }
+
+  doLast {
+    def reportProperty = project.findProperty('reportFile')
+    def report = file(reportProperty.toString())
+    if (!report.isFile()) {
+      throw new GradleException('Checkstyle did not create its XML report.')
+    }
+  }
+}
