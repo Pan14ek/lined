@@ -33,7 +33,7 @@ function stateMetricsCsv(evaluation) {
         signed_deviation: metric.signed_deviation,
         normalized_fitness: metric.normalized_fitness,
         individual_pass: metric.individual_pass,
-        violation_magnitude: metric.violation_magnitude,
+        violation_magnitude: metric.violation_magnitude === null ? 'null' : metric.violation_magnitude,
         roc_weight: metric.weight_roc,
         roc_weight_fraction: metric.weight_roc_fraction,
         equal_weight: 1 / evaluation.configuration.metrics.length,
@@ -55,6 +55,8 @@ function transitionsCsv(evaluation) {
       from_state: transition.from_state,
       to_state: transition.to_state,
       status: transition.status,
+      comparison_eligible: transition.comparison_eligible,
+      comparison_status: transition.comparison_status,
       classification: transition.classification,
       positive_change_metrics: transition.positive_change_metrics,
       negative_change_metrics: transition.negative_change_metrics,
@@ -73,7 +75,8 @@ function transitionsCsv(evaluation) {
   const metricHeaders = ['x1', 'x2', 'x3', 'x4', 'x5']
     .flatMap((id) => ['delta_d_' + id, 'delta_f_' + id, 'epsilon_' + id]);
   return toCsv([
-    'from_state', 'to_state', 'status', 'classification', 'positive_change_metrics',
+    'from_state', 'to_state', 'status', 'comparison_eligible', 'comparison_status',
+    'classification', 'positive_change_metrics',
     'negative_change_metrics', ...metricHeaders, 'delta_fitness_roc', 'aggregate_direction_roc',
     'delta_fitness_equal_weights', 'aggregate_direction_equal_weights',
   ], rows);
@@ -91,7 +94,8 @@ function approachComparisonCsv(evaluation) {
 
 function weightSensitivityCsv(evaluation) {
   return toCsv([
-    'state', 'generalized_fitness_roc', 'generalized_fitness_equal_weights',
+    'state', 'comparison_eligible', 'comparison_status',
+    'generalized_fitness_roc', 'generalized_fitness_equal_weights',
     'delta_fitness_roc', 'delta_fitness_equal_weights', 'aggregate_direction_roc',
     'aggregate_direction_equal_weights', 'aggregate_direction_differs',
   ], evaluation.weight_sensitivity.states);
@@ -145,6 +149,19 @@ function reportMarkdown(evaluation) {
       + '; missing slots: '
       + (evaluation.configuration.pilot_change_thresholds.provenance.slot_details
         .filter((slot) => slot.status === 'missing').map((slot) => slot.run_slot).join(', ') || 'none'),
+    '- Saved pilot thresholds: ' + evaluation.configuration.pilot_change_thresholds.status
+      + '; configuration SHA-256: '
+      + String(evaluation.configuration.pilot_change_thresholds.provenance.configuration_sha256 ?? 'not supplied')
+      + '; expected pre-main SHA-256: '
+      + String(evaluation.configuration.pilot_change_thresholds.provenance.expected_configuration_sha256 ?? 'not supplied')
+      + '; digest match: '
+      + String(evaluation.configuration.pilot_change_thresholds.provenance.configuration_sha256_matches_expected)
+      + '; frozen at: '
+      + String(evaluation.configuration.pilot_change_thresholds.provenance.configuration_frozen_at_utc ?? 'not recorded')
+      + '; source Task 04 SHA-256: '
+      + String(evaluation.configuration.pilot_change_thresholds.provenance.source_task04_sha256 ?? 'not recorded')
+      + '; pilot evidence SHA-256: '
+      + String(evaluation.configuration.pilot_change_thresholds.provenance.pilot_evidence_sha256 ?? 'not recorded'),
     '',
     markdownTable(['Evidence', 'Status'], [
       ['Formal calibration', evaluation.validity.formal_calibration],
@@ -218,9 +235,10 @@ function reportMarkdown(evaluation) {
     '## Consecutive state transitions',
     '',
     markdownTable(
-      ['Transition', 'Proposed class', 'P', 'N', 'Delta F ROC', 'ROC direction', 'Delta F equal', 'Equal direction'],
+      ['Transition', 'Comparison status', 'Proposed class', 'P', 'N', 'Delta F ROC', 'ROC direction', 'Delta F equal', 'Equal direction'],
       evaluation.transitions.map((transition) => [
         transition.from_state === null ? '—' : transition.from_state + ' → ' + transition.to_state,
+        transition.comparison_status ?? transition.status,
         transition.classification ?? transition.status,
         transition.positive_change_metrics?.join(', ') ?? '—',
         transition.negative_change_metrics?.join(', ') ?? '—',
@@ -257,9 +275,10 @@ function reportMarkdown(evaluation) {
     '',
     '## Equal-weight sensitivity',
     '',
-    markdownTable(['State', 'F ROC', 'F equal', 'Delta ROC', 'Delta equal', 'Direction ROC', 'Direction equal', 'Different'], [
+    markdownTable(['State', 'Comparison status', 'F ROC', 'F equal', 'Delta ROC', 'Delta equal', 'Direction ROC', 'Direction equal', 'Different'], [
       ...evaluation.weight_sensitivity.states.map((item) => [
         item.state,
+        item.comparison_status,
         formatNumber(item.generalized_fitness_roc),
         formatNumber(item.generalized_fitness_equal_weights),
         formatNumber(item.delta_fitness_roc),
@@ -385,4 +404,16 @@ export function writeFitnessOutputs(outputs, outputDir, inputFile) {
     written.push(target);
   }
   return written;
+}
+
+export function writePilotThresholdConfiguration(configuration, outputFile, inputFile) {
+  const target = path.resolve(outputFile);
+  const source = path.resolve(inputFile);
+  if (target === source) throw new Error('Pilot thresholds must be saved to a separate file.');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, JSON.stringify(configuration, null, 2) + '\n', {
+    encoding: 'utf8',
+    flag: 'wx',
+  });
+  return target;
 }

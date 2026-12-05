@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createExperimentModel, calculatePilotRanges, classifyAggregateDirection, classifyTransition, evaluateStateMetrics } from './fitness-model.mjs';
 import { PROTOCOL } from './task03-config.mjs';
 
@@ -70,6 +71,19 @@ function collectRowsById(runTable, reasons) {
     map.set(row.run_id, rows);
   }
   return map;
+}
+
+function hasAdverseAttemptEvidence(row) {
+  const failed = finiteNumber(row?.failed_requests) ? row.failed_requests : null;
+  const authenticationOrFixtureFailures = finiteNumber(row?.diagnostics?.auth_or_fixture_failures)
+    ? row.diagnostics.auth_or_fixture_failures
+    : 0;
+  const nonAuthenticationFailures = failed === null
+    ? 0
+    : Math.max(0, failed - authenticationOrFixtureFailures);
+  return (finiteNumber(row?.dropped_iterations) ? row.dropped_iterations : 0) > 0
+    || (finiteNumber(row?.diagnostics?.timeout_count) ? row.diagnostics.timeout_count : 0) > 0
+    || nonAuthenticationFailures > 0;
 }
 
 function validateFormalRowContract(row, phase, state, rate, reasons) {
@@ -162,9 +176,7 @@ function validateSelectedIds(ids, { phase, state, eligibilityField, rowsById, ra
       rowValid = false;
     }
     const adverseAttempts = slotAttempts.filter((candidate) => candidate.validity !== 'valid'
-      && ((finiteNumber(candidate.dropped_iterations) && candidate.dropped_iterations > 0)
-        || (finiteNumber(candidate.diagnostics?.timeout_count) && candidate.diagnostics.timeout_count > 0)
-        || (finiteNumber(candidate.failed_requests) && candidate.failed_requests > 0)));
+      && hasAdverseAttemptEvidence(candidate));
     if (adverseAttempts.length > 0) {
       addReason(reasons, phase + '_' + state + '_slot_has_preserved_adverse_attempt:' + row.run_slot);
       rowValid = false;
@@ -232,7 +244,7 @@ function validateSelectedIds(ids, { phase, state, eligibilityField, rowsById, ra
   return selected;
 }
 
-function validateSummaryIds(summary, ids, phase, state, reasons, selectedRows = []) {
+function validateSummaryIds(summary, ids, phase, state, reasons, selectedRows = [], rowsById = new Map()) {
   const summaryIds = phase === 'pilot' ? summary?.run_ids : summary?.main_run_ids;
   if (!Array.isArray(summaryIds) || !Array.isArray(ids)
     || stableJson(summaryIds) !== stableJson(ids)) {
@@ -264,7 +276,7 @@ function validateSummaryIds(summary, ids, phase, state, reasons, selectedRows = 
       const validAttempts = detail.attempts.filter((item) => item?.validity === 'valid');
       if (validAttempts.length > 1) addReason(reasons, phase + '_' + state + '_slot_detail_ambiguous:' + slot);
       if (detail.attempts.some((item) => item?.validity !== 'valid'
-        && item?.failure_classification === 'service_failure')) {
+        && (rowsById.get(item?.run_id) ?? []).some(hasAdverseAttemptEvidence))) {
         addReason(reasons, phase + '_' + state + '_slot_detail_adverse_attempt:' + slot);
       }
     }
@@ -311,6 +323,43 @@ function selectedIdentityIsComparable(rows, phase, state, reasons) {
     return false;
   }
   return true;
+}
+
+function protocolIdentityMatchesRows(identity, rows) {
+  if (!isRecord(identity) || rows.length !== EXPECTED_RUNS) return false;
+  return rows.every((row) => identity.target_rps === row.target_rps
+    && identity.config_hash === row.config_hash
+    && identity.fixture_checksum === row.fixture_checksum
+    && identity.request_sequence_sha256
+      === row.diagnostics?.request_sequence_provenance?.recomputed_sha256
+    && identity.scheduled_arrival_seconds
+      === row.diagnostics?.workload_validation?.scheduled_seconds);
+}
+
+function pilotMatchesProtocolIdentity(pilotRows, identity) {
+  return pilotRows.length === EXPECTED_RUNS && protocolIdentityMatchesRows(identity, pilotRows);
+}
+
+function pairProtocolComparability(previous, current, pilotRows, pilotThresholds, calibrationApproved) {
+  const sameIdentity = previous?.protocolComparable === true
+    && current?.protocolComparable === true
+    && stableJson(previous.summary.common_protocol_identity)
+      === stableJson(current.summary.common_protocol_identity);
+  if (!sameIdentity) {
+    return { eligible: false, status: 'incomparable_protocol_identity' };
+  }
+  const baseline = previous.state === 'S0' ? previous : current.state === 'S0' ? current : null;
+  const pilotImageMatchesBaseline = baseline === null
+    || new Set([...pilotRows, ...baseline.rows].map((row) => row.image_id)).size === 1;
+  const pilotEligible = pilotThresholds.status === 'complete'
+    && calibrationApproved
+    && pilotImageMatchesBaseline
+    && pilotMatchesProtocolIdentity(pilotRows, previous.summary.common_protocol_identity)
+    && pilotMatchesProtocolIdentity(pilotRows, current.summary.common_protocol_identity);
+  if (!pilotEligible) {
+    return { eligible: false, status: 'pilot_thresholds_unavailable_or_incomparable' };
+  }
+  return { eligible: true, status: 'comparable' };
 }
 
 function validateStaticMetrics(staticMetrics, reasons) {
@@ -429,6 +478,259 @@ function validateGate(document, reasons) {
   return rate;
 }
 
+function pilotEvidenceDigest(document, rate, pilotRows) {
+  const evidence = {
+    schema_version: document.schema_version,
+    fixture_reference_checksum: document.fixture_reference_checksum,
+    formal_run_gate: document.calibration_decisions.formal_run_gate,
+    pilot_status: document.pilot_status,
+    selected_pilot_rows: pilotRows,
+  };
+  return createHash('sha256').update(stableJson({ ...evidence, selected_aggregate_rps: rate })).digest('hex');
+}
+
+function pilotRunProvenance(row) {
+  return {
+    run_id: row.run_id,
+    run_slot: row.run_slot,
+    attempt: row.attempt,
+    state_commit_sha: row.state_commit_sha,
+    image_id: row.image_id,
+    image_reference: row.image_reference,
+    fixture_checksum: row.fixture_checksum,
+    config_hash: row.config_hash,
+    target_rps: row.target_rps,
+    request_sequence_sha256: row.diagnostics?.request_sequence_provenance?.recomputed_sha256 ?? null,
+    measurement_start_utc: row.measurement_start_utc,
+    measurement_end_utc: row.measurement_end_utc,
+    metric_values: Object.fromEntries(DYNAMIC_FIELDS.map((field) => [field, row[field]])),
+  };
+}
+
+export function createPilotThresholdConfiguration(document, {
+  sourceTask04Sha256 = null,
+  frozenAtUtc = new Date().toISOString(),
+} = {}) {
+  const reasons = [];
+  if (!isRecord(document) || document.schema_version !== 'task04-metrics-collection-v1') {
+    addReason(reasons, 'task04_schema_version_unsupported_or_missing');
+  }
+  const runTable = Array.isArray(document?.run_table) ? document.run_table : [];
+  if (!Array.isArray(document?.run_table)) addReason(reasons, 'task04_run_table_missing_or_invalid');
+  const summaries = Array.isArray(document?.main_state_summaries) ? document.main_state_summaries : [];
+  const mainEvidenceExists = runTable.some((row) => row?.phase === 'main')
+    || summaries.some((summary) => (summary?.main_run_ids?.length ?? 0) > 0
+      || (finiteNumber(summary?.observed_main_run_count)
+        && summary.observed_main_run_count > 0));
+  if (mainEvidenceExists) addReason(reasons, 'main_measurements_already_started');
+  if (typeof sourceTask04Sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(sourceTask04Sha256)) {
+    addReason(reasons, 'pilot_threshold_source_task04_sha256_missing_or_invalid');
+  }
+  if (typeof frozenAtUtc !== 'string' || !Number.isFinite(Date.parse(frozenAtUtc))) {
+    addReason(reasons, 'pilot_threshold_frozen_at_utc_missing_or_invalid');
+  }
+
+  const rate = validateGate(document, reasons);
+  const fixtureMatches = document?.fixture_reference_checksum === expectedFixtureChecksum();
+  if (!fixtureMatches) addReason(reasons, 'task04_fixture_reference_checksum_mismatch');
+  const pilotStatus = isRecord(document?.pilot_status) ? document.pilot_status : {};
+  const pilotIds = pilotStatus.run_ids;
+  if (pilotStatus.status !== 'complete' || pilotStatus.expected_s0_run_count !== EXPECTED_RUNS
+    || pilotStatus.valid_comparable_run_count !== EXPECTED_RUNS) {
+    addReason(reasons, 'pilot_evidence_not_complete');
+  }
+  const rowsById = collectRowsById(runTable, reasons);
+  const pilotRows = validateSelectedIds(pilotIds, {
+    phase: 'pilot',
+    state: 'S0',
+    eligibilityField: 'pilot_sample_eligible',
+    rowsById,
+    rate: rate !== null && fixtureMatches ? rate : null,
+    reasons,
+  });
+  validateSummaryIds(pilotStatus, pilotIds, 'pilot', 'S0', reasons, pilotRows, rowsById);
+  if (!selectedIdentityIsComparable(pilotRows, 'pilot', 'S0', reasons)) {
+    addReason(reasons, 'pilot_selected_runs_not_comparable');
+  }
+  if (pilotRows.some((row) => !DYNAMIC_FIELDS.every((field) => validMetricValue(field, row[field])))) {
+    addReason(reasons, 'pilot_dynamic_measurements_incomplete_or_invalid');
+  }
+  if (reasons.length > 0) {
+    throw new Error('Cannot freeze pilot thresholds: ' + reasons.join(', '));
+  }
+
+  const pilotValues = Object.fromEntries(DYNAMIC_FIELDS.map((field, index) => [
+    'x' + (index + 1), pilotRows.map((row) => row[field]),
+  ]));
+  const ranges = calculatePilotRanges(pilotValues);
+  const thresholds = Object.fromEntries(DYNAMIC_FIELDS.map((field, index) => {
+    const id = 'x' + (index + 1);
+    return [id, {
+      epsilon: ranges[id].value,
+      minimum: ranges[id].minimum,
+      maximum: ranges[id].maximum,
+      pilot_values: [...ranges[id].pilot_values],
+    }];
+  }));
+  thresholds.x5 = { epsilon: 0, minimum: null, maximum: null, pilot_values: [] };
+  return {
+    schema_version: 'task05-pilot-thresholds-v1',
+    frozen_at_utc: frozenAtUtc,
+    source_task04_sha256: sourceTask04Sha256,
+    pilot_evidence_sha256: pilotEvidenceDigest(document, rate, pilotRows),
+    fixture_reference_checksum: document.fixture_reference_checksum,
+    approved_aggregate_rps: rate,
+    calibration_source: document.calibration_decisions.formal_run_gate.source,
+    calibration_result_sha256: document.calibration_decisions.formal_run_gate.source_result_sha256,
+    selected_run_ids: [...pilotIds],
+    run_provenance: pilotRows.map(pilotRunProvenance),
+    thresholds,
+  };
+}
+
+function validateSavedPilotThresholds(configuration, {
+  configurationSha256,
+  expectedConfigurationSha256,
+  configurationPath,
+  document,
+  rate,
+  fixtureMatches,
+  pilotRows,
+  pilotEvidenceValid,
+  pilotIds,
+  allMainRows,
+  rawThresholds,
+  reasons,
+}) {
+  if (!isRecord(configuration)) {
+    addReason(reasons, 'pilot_threshold_configuration_missing');
+    const thresholds = calculatePilotRanges(Object.fromEntries(DYNAMIC_IDS.map((id) => [id, []])));
+    thresholds.status = 'incomplete';
+    thresholds.selected_run_ids = [];
+    thresholds.provenance = {
+      source: 'saved pilot threshold configuration missing',
+      configuration_path: configurationPath,
+      configuration_sha256: configurationSha256,
+      expected_configuration_sha256: expectedConfigurationSha256,
+      configuration_sha256_matches_expected: false,
+      configuration_frozen_at_utc: null,
+      source_task04_sha256: null,
+      pilot_evidence_sha256: null,
+      selected_run_ids: [],
+      reported_selected_run_ids: Array.isArray(pilotIds) ? [...pilotIds] : [],
+      run_slots: [],
+      frozen_before_main: false,
+    };
+    return { status: 'incomplete', thresholds, provenance: thresholds.provenance };
+  }
+  const localReasons = [];
+  if (configuration.schema_version !== 'task05-pilot-thresholds-v1') {
+    addReason(localReasons, 'pilot_threshold_configuration_schema_unsupported_or_missing');
+  }
+  if (typeof configurationSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(configurationSha256)) {
+    addReason(localReasons, 'pilot_threshold_configuration_sha256_missing_or_invalid');
+  }
+  const expectedHashIsValid = typeof expectedConfigurationSha256 === 'string'
+    && /^[a-f0-9]{64}$/i.test(expectedConfigurationSha256);
+  if (!expectedHashIsValid) {
+    addReason(localReasons, 'pilot_threshold_configuration_expected_sha256_missing_or_invalid');
+  } else if (configurationSha256?.toLowerCase() !== expectedConfigurationSha256.toLowerCase()) {
+    addReason(localReasons, 'pilot_threshold_configuration_sha256_mismatch');
+  }
+  if (typeof configuration.source_task04_sha256 !== 'string'
+    || !/^[a-f0-9]{64}$/i.test(configuration.source_task04_sha256)) {
+    addReason(localReasons, 'pilot_threshold_source_task04_sha256_missing_or_invalid');
+  }
+  if (!Number.isFinite(Date.parse(configuration.frozen_at_utc))) {
+    addReason(localReasons, 'pilot_threshold_frozen_at_utc_missing_or_invalid');
+  }
+  if (configuration.approved_aggregate_rps !== rate || !Number.isInteger(rate)) {
+    addReason(localReasons, 'pilot_threshold_approved_rate_mismatch');
+  }
+  if (configuration.fixture_reference_checksum !== document.fixture_reference_checksum
+    || !fixtureMatches) {
+    addReason(localReasons, 'pilot_threshold_fixture_checksum_mismatch');
+  }
+  if (configuration.calibration_source !== document.calibration_decisions?.formal_run_gate?.source
+    || configuration.calibration_result_sha256
+      !== document.calibration_decisions?.formal_run_gate?.source_result_sha256) {
+    addReason(localReasons, 'pilot_threshold_calibration_provenance_mismatch');
+  }
+  if (!pilotEvidenceValid || configuration.pilot_evidence_sha256
+    !== pilotEvidenceDigest(document, rate, pilotRows)) {
+    addReason(localReasons, 'pilot_threshold_pilot_evidence_digest_mismatch');
+  }
+  if (!Array.isArray(configuration.selected_run_ids)
+    || stableJson(configuration.selected_run_ids) !== stableJson(pilotIds)) {
+    addReason(localReasons, 'pilot_threshold_selected_run_ids_mismatch');
+  }
+  if (!Array.isArray(configuration.run_provenance)
+    || stableJson(configuration.run_provenance) !== stableJson(pilotRows.map(pilotRunProvenance))) {
+    addReason(localReasons, 'pilot_threshold_run_provenance_mismatch');
+  }
+  const frozenTime = Date.parse(configuration.frozen_at_utc);
+  if (allMainRows.length > 0) {
+    const mainStartTimes = allMainRows.map((row) => Date.parse(row.measurement_start_utc));
+    if (mainStartTimes.some((time) => !Number.isFinite(time))) {
+      addReason(localReasons, 'pilot_threshold_main_start_time_unverifiable');
+    } else if (!Number.isFinite(frozenTime) || frozenTime >= Math.min(...mainStartTimes)) {
+      addReason(localReasons, 'pilot_threshold_configuration_not_frozen_before_main');
+    }
+  }
+  for (const id of DYNAMIC_IDS) {
+    const expected = rawThresholds[id];
+    const saved = configuration.thresholds?.[id];
+    if (!isRecord(saved) || !finiteNumber(saved.epsilon) || !finiteNumber(saved.minimum)
+      || !finiteNumber(saved.maximum) || !Array.isArray(saved.pilot_values)
+      || saved.pilot_values.length !== EXPECTED_RUNS
+      || !closeEnough(saved.epsilon, expected.value)
+      || !closeEnough(saved.minimum, expected.minimum)
+      || !closeEnough(saved.maximum, expected.maximum)
+      || saved.pilot_values.some((value, index) => !closeEnough(value, expected.pilot_values[index]))) {
+      addReason(localReasons, 'pilot_threshold_value_mismatch:' + id);
+    }
+  }
+  if (configuration.thresholds?.x5?.epsilon !== 0) {
+    addReason(localReasons, 'pilot_threshold_value_mismatch:x5');
+  }
+
+  for (const reason of localReasons) addReason(reasons, reason);
+  const valid = localReasons.length === 0;
+  const thresholds = calculatePilotRanges(valid
+    ? Object.fromEntries(DYNAMIC_IDS.map((id) => [id, configuration.thresholds[id].pilot_values]))
+    : Object.fromEntries(DYNAMIC_IDS.map((id) => [id, []])));
+  if (valid) {
+    for (const id of DYNAMIC_IDS) {
+      thresholds[id] = {
+        value: configuration.thresholds[id].epsilon,
+        minimum: configuration.thresholds[id].minimum,
+        maximum: configuration.thresholds[id].maximum,
+        pilot_values: [...configuration.thresholds[id].pilot_values],
+        status: 'complete',
+      };
+    }
+    thresholds.x5.value = configuration.thresholds.x5.epsilon;
+  }
+  thresholds.status = valid ? 'complete' : 'incomplete';
+  thresholds.selected_run_ids = valid ? [...configuration.selected_run_ids] : [];
+  thresholds.provenance = {
+    source: valid ? 'verified saved Task 05 pilot threshold configuration' : 'saved pilot threshold configuration unavailable or invalid',
+    configuration_path: configurationPath,
+    configuration_sha256: configurationSha256,
+    expected_configuration_sha256: expectedConfigurationSha256,
+    configuration_sha256_matches_expected: expectedHashIsValid
+      && configurationSha256?.toLowerCase() === expectedConfigurationSha256.toLowerCase(),
+    configuration_frozen_at_utc: configuration.frozen_at_utc ?? null,
+    source_task04_sha256: configuration.source_task04_sha256 ?? null,
+    pilot_evidence_sha256: configuration.pilot_evidence_sha256 ?? null,
+    selected_run_ids: thresholds.selected_run_ids,
+    reported_selected_run_ids: Array.isArray(pilotIds) ? [...pilotIds] : [],
+    run_slots: valid ? pilotRows.map((row) => row.run_slot) : [],
+    frozen_before_main: valid && allMainRows.length > 0,
+  };
+  return { status: thresholds.status, thresholds, provenance: thresholds.provenance };
+}
+
 function validatePilotAndMainOrder(pilotRows, allMainRows, reasons) {
   if (pilotRows.length !== EXPECTED_RUNS) return null;
   if (allMainRows.length === 0) return true;
@@ -481,7 +783,7 @@ function enrichState(state, metrics, roc, equal) {
       individual_pass: evaluated.admissible,
       violation_magnitude: evaluated.deviation !== null && evaluated.deviation < 0
         ? -evaluated.deviation
-        : 0,
+        : evaluated.deviation === null ? null : 0,
     });
     if (evaluated.status !== 'complete') metric.evaluation_status = evaluated.status;
     const equalMetric = equal.metrics.find((item) => item.id === evaluated.id);
@@ -504,7 +806,8 @@ function enrichState(state, metrics, roc, equal) {
   };
 }
 
-function evaluateTransitions(states, model, epsilons, pilotThresholds, calibrationApproved, crossStateComparable) {
+function evaluateTransitions(states, model, epsilons, pilotThresholds, calibrationApproved,
+  mainSelections, pilotRows) {
   const transitions = [{
     from_state: null,
     to_state: 'S0',
@@ -522,43 +825,56 @@ function evaluateTransitions(states, model, epsilons, pilotThresholds, calibrati
   for (let index = 1; index < STATES.length; index += 1) {
     const previous = states[index - 1];
     const current = states[index];
+    const pair = pairProtocolComparability(
+      mainSelections[previous.state],
+      mainSelections[current.state],
+      pilotRows,
+      pilotThresholds,
+      calibrationApproved,
+    );
     const deltaDeviations = [];
     const deltaNormalized = {};
     for (const spec of model.metrics) {
       const prior = previous.metrics.find((item) => item.id === spec.id);
       const next = current.metrics.find((item) => item.id === spec.id);
-      const deltaD = finiteNumber(prior?.signed_deviation) && finiteNumber(next?.signed_deviation)
+      const deltaD = pair.eligible
+        && finiteNumber(prior?.signed_deviation) && finiteNumber(next?.signed_deviation)
         ? next.signed_deviation - prior.signed_deviation
         : null;
       deltaDeviations.push(deltaD);
-      deltaNormalized[spec.id] = finiteNumber(prior?.normalized_fitness)
+      deltaNormalized[spec.id] = pair.eligible
+        && finiteNumber(prior?.normalized_fitness)
         && finiteNumber(next?.normalized_fitness)
         ? next.normalized_fitness - prior.normalized_fitness
         : null;
     }
 
     const epsilonValues = ALL_IDS.map((id) => epsilons[id]?.value);
-    const transitionModel = classifyTransition(deltaDeviations, epsilonValues);
-    const completePath = previous.status === 'complete'
+    const transitionModel = pair.eligible
+      ? classifyTransition(deltaDeviations, epsilonValues)
+      : { classification: null, positive: [], negative: [], status: 'incomplete' };
+    const completePath = pair.eligible
+      && previous.status === 'complete'
       && current.status === 'complete'
       && transitionModel.status === 'complete'
       && ALL_IDS.every((id) => finiteNumber(deltaNormalized[id]));
-    const deltaF = finiteNumber(previous.generalized_fitness_roc)
+    const deltaF = pair.eligible && finiteNumber(previous.generalized_fitness_roc)
       && finiteNumber(current.generalized_fitness_roc)
       ? current.generalized_fitness_roc - previous.generalized_fitness_roc
       : null;
-    const deltaEqual = finiteNumber(previous.generalized_fitness_equal_weights)
+    const deltaEqual = pair.eligible && finiteNumber(previous.generalized_fitness_equal_weights)
       && finiteNumber(current.generalized_fitness_equal_weights)
       ? current.generalized_fitness_equal_weights - previous.generalized_fitness_equal_weights
       : null;
-    const mayClassify = completePath && pilotThresholds.status === 'complete'
-      && calibrationApproved && crossStateComparable;
+    const mayClassify = completePath;
     const positive = transitionModel.positive.map((position) => ALL_IDS[position]);
     const negative = transitionModel.negative.map((position) => ALL_IDS[position]);
     transitions.push({
       from_state: previous.state,
       to_state: current.state,
-      status: mayClassify ? 'complete' : 'incomplete_evidence',
+      comparison_eligible: pair.eligible,
+      comparison_status: pair.status,
+      status: mayClassify ? 'complete' : pair.eligible ? 'partial_evidence' : pair.status,
       delta_deviations: Object.fromEntries(ALL_IDS.map((id, position) => [id, deltaDeviations[position]])),
       delta_normalized_fitness: deltaNormalized,
       delta_fitness_roc: deltaF,
@@ -576,6 +892,7 @@ function evaluateTransitions(states, model, epsilons, pilotThresholds, calibrati
 function observedPatterns(states, transitions) {
   const patterns = [];
   for (const transition of transitions.slice(1)) {
+    if (transition.comparison_eligible !== true) continue;
     if (transition.classification === 'Mixed Changes') {
       patterns.push({
         pattern: 'mixed_metric_changes',
@@ -628,6 +945,11 @@ function buildApproachComparison(states, transitions, patterns) {
       violated_constraints: state.state_admissibility.known_violations,
       state_admissibility: state.state_admissibility.classification,
       state_admissibility_complete: state.state_admissibility.complete,
+      generalized_fitness_F: state.generalized_fitness_roc,
+      fitness_status: state.generalized_fitness_roc_status,
+      delta_F: null,
+      aggregate_direction: null,
+      comparison_status: 'not_applicable_no_previous_state',
     },
   }));
   for (const transition of transitions.slice(1)) {
@@ -635,12 +957,15 @@ function buildApproachComparison(states, transitions, patterns) {
     if (!state) continue;
     state.aggregate_only.delta_from_previous_state = transition.delta_fitness_roc;
     state.aggregate_only.direction_from_previous_state = transition.aggregate_direction_roc;
+    state.aggregate_only.comparison_status = transition.status;
     state.proposed_method.metric_changes = transition.delta_deviations;
     state.proposed_method.normalized_fitness_changes = transition.delta_normalized_fitness;
     state.proposed_method.positive_change_metrics = transition.positive_change_metrics;
     state.proposed_method.negative_change_metrics = transition.negative_change_metrics;
     state.proposed_method.transition_classification = transition.classification;
-    state.proposed_method.delta_fitness = transition.delta_fitness_roc;
+    state.proposed_method.delta_F = transition.delta_fitness_roc;
+    state.proposed_method.aggregate_direction = transition.aggregate_direction_roc;
+    state.proposed_method.comparison_status = transition.status;
   }
   return {
     approaches: {
@@ -675,7 +1000,14 @@ function buildApproachComparison(states, transitions, patterns) {
   };
 }
 
-export function evaluateTask04Metrics(document, { inputPath = null, inputSha256 = null } = {}) {
+export function evaluateTask04Metrics(document, {
+  inputPath = null,
+  inputSha256 = null,
+  frozenPilotThresholds = null,
+  pilotThresholdConfigSha256 = null,
+  expectedPilotThresholdConfigSha256 = null,
+  pilotThresholdConfigPath = null,
+} = {}) {
   const reasons = [];
   if (!isRecord(document)) {
     addReason(reasons, 'task04_document_not_an_object');
@@ -710,7 +1042,11 @@ export function evaluateTask04Metrics(document, { inputPath = null, inputSha256 
   const staticByState = staticValidation.byState;
   const pilotStatus = isRecord(document.pilot_status) ? document.pilot_status : {};
   const pilotIds = pilotStatus.run_ids;
+  const pilotValidationStart = reasons.length;
   if (pilotStatus.expected_s0_run_count !== EXPECTED_RUNS) addReason(reasons, 'pilot_expected_run_count_not_five');
+  if (pilotStatus.valid_comparable_run_count !== EXPECTED_RUNS) {
+    addReason(reasons, 'pilot_valid_comparable_run_count_not_five');
+  }
   if (pilotStatus.status !== 'complete') addReason(reasons, 'pilot_evidence_not_complete');
 
   const validRate = rate !== null && fixtureMatches;
@@ -722,12 +1058,25 @@ export function evaluateTask04Metrics(document, { inputPath = null, inputSha256 
     rate: validRate ? rate : null,
     reasons,
   });
-  validateSummaryIds(pilotStatus, pilotIds, 'pilot', 'S0', reasons, pilotRows);
+  validateSummaryIds(pilotStatus, pilotIds, 'pilot', 'S0', reasons, pilotRows, rowsById);
   const pilotComparable = selectedIdentityIsComparable(pilotRows, 'pilot', 'S0', reasons);
+  const pilotSelectionValidationErrors = reasons.slice(pilotValidationStart);
+  const pilotEvidenceValid = pilotStatus.status === 'complete'
+    && pilotStatus.expected_s0_run_count === EXPECTED_RUNS
+    && pilotStatus.valid_comparable_run_count === EXPECTED_RUNS
+    && pilotRows.length === EXPECTED_RUNS
+    && pilotComparable
+    && pilotSelectionValidationErrors.length === 0
+    && pilotRows.every((row) => DYNAMIC_FIELDS.every((field) => validMetricValue(field, row[field])));
+  if (pilotRows.length === EXPECTED_RUNS && !pilotRows.every((row) =>
+    DYNAMIC_FIELDS.every((field) => validMetricValue(field, row[field])))) {
+    addReason(reasons, 'pilot_dynamic_measurements_incomplete_or_invalid');
+  }
 
   const mainSelections = {};
   const mainRowsByState = {};
   for (const state of STATES) {
+    const stateValidationStart = reasons.length;
     const summary = stateSummaryById.get(state);
     if (!summary) addReason(reasons, 'main_state_summary_missing:' + state);
     if (summary?.expected_main_run_count !== EXPECTED_RUNS
@@ -747,26 +1096,26 @@ export function evaluateTask04Metrics(document, { inputPath = null, inputSha256 
       rate: validRate ? rate : null,
       reasons,
     });
-    validateSummaryIds(summary, ids, 'main', state, reasons, selected);
+    validateSummaryIds(summary, ids, 'main', state, reasons, selected, rowsById);
     const comparable = selectedIdentityIsComparable(selected, 'main', state, reasons);
+    const identity = summary?.common_protocol_identity;
+    const identityMatches = protocolIdentityMatchesRows(identity, selected);
     if (summary?.common_protocol_identity === null || summary?.common_protocol_identity === undefined) {
       addReason(reasons, 'main_common_protocol_identity_missing:' + state);
-    } else if (selected.length > 0) {
-      const identity = summary.common_protocol_identity;
-      for (const row of selected) {
-        const seqHash = row.diagnostics?.request_sequence_provenance?.recomputed_sha256;
-        const scheduled = row.diagnostics?.workload_validation?.scheduled_seconds;
-        if (identity.target_rps !== row.target_rps
-          || identity.config_hash !== row.config_hash
-          || identity.fixture_checksum !== row.fixture_checksum
-          || identity.request_sequence_sha256 !== seqHash
-          || identity.scheduled_arrival_seconds !== scheduled) {
-          addReason(reasons, 'main_common_protocol_identity_does_not_match_selected_rows:' + state);
-          break;
-        }
-      }
+    } else if (selected.length > 0 && !identityMatches) {
+      addReason(reasons, 'main_common_protocol_identity_does_not_match_selected_rows:' + state);
     }
-    mainSelections[state] = { ids: Array.isArray(ids) ? ids : [], rows: selected, summary, comparable };
+    const stateValidationErrors = reasons.slice(stateValidationStart)
+      .filter((reason) => reason !== 'main_state_not_complete:' + state);
+    const protocolComparable = comparable && identityMatches && stateValidationErrors.length === 0;
+    mainSelections[state] = {
+      state,
+      ids: Array.isArray(ids) ? ids : [],
+      rows: selected,
+      summary,
+      comparable,
+      protocolComparable,
+    };
     mainRowsByState[state] = selected;
   }
 
@@ -804,44 +1153,39 @@ export function evaluateTask04Metrics(document, { inputPath = null, inputSha256 
     || new Set(pilotProtocolHashes).size === 1;
   if (!pilotMainProtocolMatches) addReason(reasons, 'pilot_and_main_protocol_identities_differ');
   const pilotBeforeMain = validatePilotAndMainOrder(pilotRows, allMainRows, reasons);
-  const pilotSelectionHasNoErrors = !reasons.some((reason) => reason.startsWith('pilot_'));
-  const pilotIsComplete = pilotStatus.status === 'complete'
-    && pilotStatus.expected_s0_run_count === EXPECTED_RUNS
-    && pilotRows.length === EXPECTED_RUNS
-    && pilotComparable
-    && pilotBeforeMain
-    && pilotMainImageMatches
-    && pilotMainProtocolMatches
-    && pilotSelectionHasNoErrors
-    && pilotRows.every((row) => DYNAMIC_FIELDS.every((field) => validMetricValue(field, row[field])));
-  if (pilotRows.length === EXPECTED_RUNS && !pilotRows.every((row) =>
-    DYNAMIC_FIELDS.every((field) => validMetricValue(field, row[field])))) {
-    addReason(reasons, 'pilot_dynamic_measurements_incomplete_or_invalid');
-  }
-
   const pilotValues = {};
   for (const field of DYNAMIC_FIELDS) {
     const id = 'x' + (DYNAMIC_FIELDS.indexOf(field) + 1);
-    pilotValues[id] = pilotIsComplete ? pilotRows.map((row) => row[field]) : [];
+    pilotValues[id] = pilotEvidenceValid ? pilotRows.map((row) => row[field]) : [];
   }
-  const pilotThresholds = calculatePilotRanges(pilotValues);
-  if (!pilotIsComplete) {
-    for (const id of DYNAMIC_IDS) {
-      pilotThresholds[id].value = null;
-      pilotThresholds[id].status = 'pilot_evidence_invalid_or_incomplete';
-    }
-  }
+  const rawPilotThresholds = calculatePilotRanges(pilotValues);
+  const frozenThresholdValidation = validateSavedPilotThresholds(frozenPilotThresholds, {
+    configurationSha256: pilotThresholdConfigSha256,
+    expectedConfigurationSha256: expectedPilotThresholdConfigSha256,
+    configurationPath: pilotThresholdConfigPath,
+    document,
+    rate,
+    fixtureMatches,
+    pilotRows,
+    pilotEvidenceValid,
+    pilotIds,
+    allMainRows,
+    rawThresholds: rawPilotThresholds,
+    reasons,
+  });
+  const pilotThresholds = frozenThresholdValidation.thresholds;
+  const pilotIsComplete = pilotEvidenceValid && frozenThresholdValidation.status === 'complete';
   pilotThresholds.status = pilotIsComplete ? 'complete' : 'incomplete';
   pilotThresholds.selected_run_ids = pilotIsComplete ? [...pilotIds] : [];
   pilotThresholds.provenance = {
-    source: 'task04 run_table selected valid S0 pilot slots',
-    selected_run_ids: pilotIsComplete ? [...pilotIds] : [],
+    ...pilotThresholds.provenance,
     reported_selected_run_ids: Array.isArray(pilotIds) ? [...pilotIds] : [],
     attempt_run_ids: Array.isArray(pilotStatus.attempt_run_ids) ? [...pilotStatus.attempt_run_ids] : [],
-    run_slots: pilotIsComplete ? pilotRows.map((row) => row.run_slot) : [],
     input_schema_version: document.schema_version ?? null,
-    frozen_before_main: pilotBeforeMain,
+    pilot_measurements_precede_main: pilotBeforeMain,
     slot_details: pilotStatus.slot_details ?? [],
+    s0_pilot_image_matches_main: pilotMainImageMatches,
+    selected_pilot_protocol_matches_main: pilotMainProtocolMatches,
   };
   const epsilons = Object.fromEntries(ALL_IDS.map((id) => [id, pilotThresholds[id]]));
 
@@ -945,21 +1289,19 @@ export function evaluateTask04Metrics(document, { inputPath = null, inputSha256 
   }
 
   const transitions = evaluateTransitions(states, experimentModel, epsilons, pilotThresholds,
-    validRate && fixtureMatches, crossStateComparable);
+    validRate && fixtureMatches, mainSelections, pilotRows);
   const patterns = observedPatterns(states, transitions);
   const approachComparison = buildApproachComparison(states, transitions, patterns);
   const sensitivity = states.map((state, index) => {
-    const previous = index > 0 ? states[index - 1] : null;
-    const rocDelta = previous && finiteNumber(state.generalized_fitness_roc)
-      && finiteNumber(previous.generalized_fitness_roc)
-      ? state.generalized_fitness_roc - previous.generalized_fitness_roc : null;
-    const equalDelta = previous && finiteNumber(state.generalized_fitness_equal_weights)
-      && finiteNumber(previous.generalized_fitness_equal_weights)
-      ? state.generalized_fitness_equal_weights - previous.generalized_fitness_equal_weights : null;
-    const rocDirection = classifyAggregateDirection(rocDelta);
-    const equalDirection = classifyAggregateDirection(equalDelta);
+    const transition = index > 0 ? transitions[index] : null;
+    const rocDelta = transition?.delta_fitness_roc ?? null;
+    const equalDelta = transition?.delta_fitness_equal_weights ?? null;
+    const rocDirection = transition?.aggregate_direction_roc ?? null;
+    const equalDirection = transition?.aggregate_direction_equal_weights ?? null;
     return {
       state: state.state,
+      comparison_status: transition?.status ?? 'not_applicable_no_previous_state',
+      comparison_eligible: transition?.comparison_eligible ?? false,
       generalized_fitness_roc: state.generalized_fitness_roc,
       generalized_fitness_equal_weights: state.generalized_fitness_equal_weights,
       delta_fitness_roc: rocDelta,
@@ -1062,7 +1404,7 @@ export function evaluateTask04Metrics(document, { inputPath = null, inputSha256 
       pilot_change_thresholds: pilotThresholds,
       external_weights_supported: true,
       direction_and_bound_direction_supported_independently: true,
-      frozen_before_main: pilotBeforeMain,
+      frozen_before_main: pilotThresholds.provenance.frozen_before_main,
     },
     states,
     transitions,

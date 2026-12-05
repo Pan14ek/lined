@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { evaluateTask04Metrics } from './fitness-evaluator.mjs';
-import { buildFitnessOutputs, writeFitnessOutputs } from './fitness-output.mjs';
-import { readTask04MetricsFile } from '../fitness.mjs';
+import { createPilotThresholdConfiguration, evaluateTask04Metrics } from './fitness-evaluator.mjs';
+import { buildFitnessOutputs, writeFitnessOutputs, writePilotThresholdConfiguration } from './fitness-output.mjs';
+import { readPilotThresholdConfiguration, readTask04MetricsFile } from '../fitness.mjs';
 import { PROTOCOL } from './task03-config.mjs';
 
 const HASH = 'a'.repeat(64);
@@ -306,8 +307,31 @@ function makeDocument({
   };
 }
 
+function makeFrozenPilotThresholds(pilotDocument = makeDocument({ includeMain: false })) {
+  const configuration = createPilotThresholdConfiguration(pilotDocument, {
+    sourceTask04Sha256: HASH,
+    frozenAtUtc: '2026-12-01T00:30:00.000Z',
+  });
+  const serialized = JSON.stringify(configuration, null, 2) + '\n';
+  return {
+    configuration,
+    sha256: createHash('sha256').update(serialized).digest('hex'),
+  };
+}
+
+function evaluateWithFrozenPilot(document, options = {}) {
+  const frozen = makeFrozenPilotThresholds();
+  return evaluateTask04Metrics(document, {
+    ...options,
+    frozenPilotThresholds: frozen.configuration,
+    pilotThresholdConfigSha256: frozen.sha256,
+    expectedPilotThresholdConfigSha256: frozen.sha256,
+    pilotThresholdConfigPath: '/synthetic/pilot-thresholds.json',
+  });
+}
+
 test('complete synthetic fixture evaluates five slots and reconciles all summaries', () => {
-  const result = evaluateTask04Metrics(makeDocument(), { inputSha256: HASH });
+  const result = evaluateWithFrozenPilot(makeDocument(), { inputSha256: HASH });
   assert.equal(result.status, 'complete');
   assert.equal(result.configuration.approved_aggregate_rps, 10);
   assert.deepEqual(result.configuration.roc_weight_fractions, {
@@ -316,11 +340,70 @@ test('complete synthetic fixture evaluates five slots and reconciles all summari
   assert.equal(result.provenance.selected_pilot_run_ids.length, 5);
   assert.ok(result.states.every((state) => state.selected_main_run_ids.length === 5));
   assert.ok(result.states.every((state) => state.metrics.every((metric) => metric.range >= 0)));
+  for (const state of result.states) {
+    const comparison = result.approach_comparison.state_comparison.find((item) => item.state === state.state);
+    assert.equal(comparison.proposed_method.generalized_fitness_F, state.generalized_fitness_roc);
+  }
+  assert.equal(
+    result.approach_comparison.state_comparison[1].proposed_method.delta_F,
+    result.transitions[1].delta_fitness_roc,
+  );
+  const comparisonCsv = buildFitnessOutputs(result)['approach-comparison.csv'];
+  assert.ok(comparisonCsv.includes('generalized_fitness_F'));
+  assert.ok(comparisonCsv.includes('delta_F'));
   assert.equal(result.transitions[0].status, 'not_applicable_no_previous_state');
   assert.equal(result.transitions[0].delta_fitness_roc, null);
   assert.deepEqual(result.transitions.slice(1).map((transition) => [transition.from_state, transition.to_state]), [
     ['S0', 'S1'], ['S1', 'S2'], ['S2', 'S3'],
   ]);
+});
+
+test('pilot thresholds freeze from pilot-only evidence and final evaluation verifies and reuses them', (t) => {
+  const pilotOnly = makeDocument({ includeMain: false });
+  const frozen = makeFrozenPilotThresholds(pilotOnly);
+  assert.equal(frozen.configuration.thresholds.x1.epsilon, 4);
+  assert.equal(frozen.configuration.thresholds.x2.epsilon, 8);
+  assert.equal(frozen.configuration.thresholds.x5.epsilon, 0);
+  assert.throws(() => createPilotThresholdConfiguration(makeDocument(), {
+    sourceTask04Sha256: HASH,
+    frozenAtUtc: '2026-12-01T00:30:00.000Z',
+  }), /main_measurements_already_started/);
+
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'task05-pilot-thresholds-'));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const inputFile = path.join(scratch, 'pilot-metrics.json');
+  const outputFile = path.join(scratch, 'pilot-thresholds.json');
+  fs.writeFileSync(inputFile, JSON.stringify(pilotOnly));
+  const before = fs.readFileSync(inputFile);
+  const writtenPath = writePilotThresholdConfiguration(frozen.configuration, outputFile, inputFile);
+  const loaded = readPilotThresholdConfiguration(writtenPath);
+  assert.equal(loaded.sha256, frozen.sha256);
+  assert.deepEqual(fs.readFileSync(inputFile), before);
+  assert.throws(() => writePilotThresholdConfiguration(frozen.configuration, outputFile, inputFile));
+
+  const result = evaluateTask04Metrics(makeDocument(), {
+    frozenPilotThresholds: loaded.configuration,
+    pilotThresholdConfigSha256: loaded.sha256,
+    expectedPilotThresholdConfigSha256: loaded.sha256,
+    pilotThresholdConfigPath: loaded.absolutePath,
+  });
+  assert.equal(result.configuration.pilot_change_thresholds.status, 'complete');
+  assert.equal(result.configuration.pilot_change_thresholds.x1.value, frozen.configuration.thresholds.x1.epsilon);
+  assert.equal(result.configuration.pilot_change_thresholds.provenance.configuration_sha256, frozen.sha256);
+  assert.equal(result.configuration.pilot_change_thresholds.provenance.configuration_sha256_matches_expected, true);
+  assert.equal(result.status, 'complete');
+
+  const tampered = structuredClone(frozen.configuration);
+  tampered.thresholds.x1.epsilon += 1;
+  const tamperedHash = createHash('sha256').update(JSON.stringify(tampered, null, 2) + '\n').digest('hex');
+  const rejected = evaluateTask04Metrics(makeDocument(), {
+    frozenPilotThresholds: tampered,
+    pilotThresholdConfigSha256: tamperedHash,
+    expectedPilotThresholdConfigSha256: frozen.sha256,
+  });
+  assert.equal(rejected.configuration.pilot_change_thresholds.x1.value, null);
+  assert.ok(rejected.validity.validation_reasons.includes('pilot_threshold_configuration_sha256_mismatch'));
+  assert.equal(rejected.configuration.pilot_change_thresholds.provenance.configuration_sha256_matches_expected, false);
 });
 
 test('reported summary mismatches are rejected while other known violations remain visible', () => {
@@ -339,12 +422,13 @@ test('reported summary mismatches are rejected while other known violations rema
   document.main_state_summaries[0].dynamic_metrics.x4_error_pct.minimum = 2;
   document.main_state_summaries[0].dynamic_metrics.x4_error_pct.maximum = 2;
   document.main_state_summaries[0].dynamic_metrics.x4_error_pct.range = 0;
-  const result = evaluateTask04Metrics(document);
+  const result = evaluateWithFrozenPilot(document);
   const s0 = result.states[0];
   assert.equal(s0.metrics.find((metric) => metric.id === 'x1').value, null);
   assert.equal(s0.state_admissibility.classification, 'Inadmissible');
   assert.equal(s0.state_admissibility.complete, false);
   assert.equal(s0.generalized_fitness_roc, null);
+  assert.equal(s0.metrics.find((metric) => metric.id === 'x1').violation_magnitude, null);
   assert.ok(s0.state_admissibility.known_violations.includes('x4'));
   assert.ok(result.validity.validation_reasons.includes('S0_x1_ms_reported_summary_does_not_reconcile'));
 });
@@ -352,9 +436,9 @@ test('reported summary mismatches are rejected while other known violations rema
 test('partial transitions retain known P and N members without claiming a class', () => {
   const document = makeDocument();
   document.main_state_summaries[1].dynamic_metrics.x1_ms.median += 50;
-  const result = evaluateTask04Metrics(document);
+  const result = evaluateWithFrozenPilot(document);
   const transition = result.transitions[1];
-  assert.equal(transition.status, 'incomplete_evidence');
+  assert.equal(transition.status, 'partial_evidence');
   assert.equal(transition.classification, null);
   assert.ok(transition.positive_change_metrics.includes('x2'));
   assert.ok(transition.negative_change_metrics.includes('x5'));
@@ -373,14 +457,14 @@ test('missing or ambiguous planned run slots make the evidence incomplete', () =
   missingSummary.slot_details[4].status = 'missing';
   missingSummary.slot_details[4].selected_run_id = null;
   missing.run_table = missing.run_table.filter((row) => row.run_id !== removedId);
-  const missingResult = evaluateTask04Metrics(missing);
+  const missingResult = evaluateWithFrozenPilot(missing);
   assert.equal(missingResult.states[0].status, 'incomplete');
   assert.ok(missingResult.validity.validation_reasons.includes('main_S0_selected_run_count_not_five'));
 
   const ambiguous = makeDocument();
   const original = ambiguous.run_table.find((row) => row.run_id === 'main-S0-run-0');
   ambiguous.run_table.push({ ...original, run_id: 'main-S0-duplicate-valid', attempt: 2 });
-  const ambiguousResult = evaluateTask04Metrics(ambiguous);
+  const ambiguousResult = evaluateWithFrozenPilot(ambiguous);
   assert.ok(ambiguousResult.validity.validation_reasons.includes('main_S0_slot_has_multiple_valid_attempts:main-S0-01'));
 });
 
@@ -402,28 +486,90 @@ test('a failed retry attempt remains visible and blocks a later valid attempt fo
   };
   selected.attempt = 2;
   document.run_table.push(invalid);
-  const result = evaluateTask04Metrics(document);
+  const result = evaluateWithFrozenPilot(document);
   assert.ok(result.validity.validation_reasons.includes(
     'main_S0_slot_has_preserved_adverse_attempt:main-S0-01',
   ));
   assert.equal(result.states[0].status, 'incomplete');
 });
 
+test('authentication-only infrastructure failure does not block a subsequent valid retry', () => {
+  const document = makeDocument();
+  const selected = document.run_table.find((row) => row.run_id === 'main-S0-run-0');
+  const invalid = {
+    ...selected,
+    run_id: 'main-S0-run-0-auth-failure',
+    attempt: 1,
+    validity: 'invalid',
+    main_sample_eligible: false,
+    failed_requests: 1,
+    diagnostics: {
+      ...runDiagnostics(),
+      validation_errors: ['authentication_failure'],
+      auth_or_fixture_failures: 1,
+      task03_failure_classification: 'authentication_or_fixture_failure',
+    },
+  };
+  selected.attempt = 2;
+  document.run_table.push(invalid);
+  const slot = document.main_state_summaries[0].slot_details[0];
+  slot.status = 'completed_after_retry';
+  slot.selected_attempt = 2;
+  slot.attempts.unshift({
+    run_id: invalid.run_id,
+    attempt: 1,
+    validity: 'invalid',
+    sample_eligible: false,
+    failure_classification: 'authentication_or_fixture_failure',
+  });
+
+  const result = evaluateWithFrozenPilot(document);
+  assert.equal(result.states[0].status, 'complete');
+  assert.ok(!result.validity.validation_reasons.includes(
+    'main_S0_slot_has_preserved_adverse_attempt:main-S0-01',
+  ));
+  assert.ok(result.provenance.selected_main_run_provenance_by_state.S0.some((item) =>
+    item.run_id === selected.run_id && item.attempt === 2));
+});
+
+test('unavailable observation or bound has null violation magnitude in JSON and CSV', () => {
+  const document = makeDocument();
+  document.main_state_summaries[0].dynamic_metrics.x1_ms.median += 50;
+  const result = evaluateWithFrozenPilot(document);
+  const x1 = result.states[0].metrics.find((metric) => metric.id === 'x1');
+  assert.equal(x1.value, null);
+  assert.equal(x1.signed_deviation, null);
+  assert.equal(x1.violation_magnitude, null);
+  const csv = buildFitnessOutputs(result)['state-metrics.csv'];
+  const headers = csv.split('\n')[0].split(',');
+  const x1Row = csv.split('\n').map((row) => row.split(',')).find((cells) => cells[0] === 'S0' && cells[4] === 'x1');
+  assert.equal(x1Row[headers.indexOf('violation_magnitude')], 'null');
+
+  const unapproved = evaluateTask04Metrics(makeDocument({
+    approved: false,
+    includePilot: false,
+    includeMain: false,
+  }));
+  const x3 = unapproved.states[0].metrics.find((metric) => metric.id === 'x3');
+  assert.equal(x3.admissible_bound, null);
+  assert.equal(x3.violation_magnitude, null);
+});
+
 test('static x5 is checked against the method-level results and source hashes', () => {
   const document = makeDocument();
   document.static_metrics.states[0].methods[0].complexity = 99;
-  const result = evaluateTask04Metrics(document);
+  const result = evaluateWithFrozenPilot(document);
   assert.ok(result.validity.validation_reasons.includes(
     'static_metric_x5_does_not_match_method_results:S0',
   ));
   assert.equal(result.states[0].metrics.find((metric) => metric.id === 'x5').value, null);
   assert.equal(result.states[0].generalized_fitness_roc, null);
   assert.equal(result.states[0].status, 'incomplete');
-  assert.ok(result.transitions.slice(1).every((transition) => transition.classification === null));
+  assert.equal(result.transitions[1].classification, null);
 
   const hashMismatch = makeDocument();
   hashMismatch.static_metrics.states[0].methods[0].source_sha256 = 'f'.repeat(64);
-  const hashResult = evaluateTask04Metrics(hashMismatch);
+  const hashResult = evaluateWithFrozenPilot(hashMismatch);
   assert.ok(hashResult.validity.validation_reasons.includes(
     'static_metric_method_source_hash_mismatch:S0',
   ));
@@ -431,11 +577,26 @@ test('static x5 is checked against the method-level results and source hashes', 
 });
 
 test('incomparable states cannot produce transition classifications', () => {
-  const result = evaluateTask04Metrics(makeDocument({ configByState: { S2: 'c'.repeat(64) } }));
+  const result = evaluateWithFrozenPilot(makeDocument({ configByState: { S2: 'c'.repeat(64) } }));
   assert.equal(result.states[0].generalized_fitness_roc !== null, true);
   assert.ok(result.validity.validation_reasons.includes('main_states_have_incomparable_protocol_identities'));
-  assert.ok(result.transitions.slice(1).every((transition) => transition.classification === null));
-  assert.ok(result.transitions.slice(1).every((transition) => transition.status === 'incomplete_evidence'));
+  const valid = result.transitions[1];
+  assert.equal(valid.comparison_eligible, true);
+  assert.notEqual(valid.delta_fitness_roc, null);
+  assert.notEqual(valid.aggregate_direction_roc, null);
+  for (const transition of result.transitions.slice(2)) {
+    assert.equal(transition.comparison_eligible, false);
+    assert.equal(transition.classification, null);
+    assert.equal(transition.delta_fitness_roc, null);
+    assert.equal(transition.aggregate_direction_roc, null);
+    assert.equal(transition.delta_fitness_equal_weights, null);
+    assert.equal(transition.aggregate_direction_equal_weights, null);
+  }
+  assert.equal(result.weight_sensitivity.states[2].delta_fitness_roc, null);
+  assert.equal(result.weight_sensitivity.states[2].aggregate_direction_differs, null);
+  assert.equal(result.approach_comparison.state_comparison[2].aggregate_only.delta_from_previous_state, null);
+  assert.equal(result.approach_comparison.state_comparison[2].proposed_method.delta_F, null);
+  assert.equal(result.actual_main_patterns.some((pattern) => pattern.transition === 'S1->S2'), false);
 });
 
 test('a missing intermediate state is never skipped to create a transition', () => {
@@ -452,11 +613,40 @@ test('a missing intermediate state is never skipped to create a transition', () 
     slot.selected_run_id = null;
   });
   document.run_table = document.run_table.filter((row) => !removedIds.includes(row.run_id));
-  const result = evaluateTask04Metrics(document);
+  const result = evaluateWithFrozenPilot(document);
   assert.deepEqual(result.transitions.slice(1).map((transition) => [transition.from_state, transition.to_state]), [
     ['S0', 'S1'], ['S1', 'S2'], ['S2', 'S3'],
   ]);
-  assert.ok(result.transitions.slice(1).every((transition) => transition.classification === null));
+  assert.equal(result.transitions[1].classification, null);
+  assert.equal(result.transitions[2].classification, null);
+  assert.notEqual(result.transitions[3].classification, null);
+  assert.equal(result.status, 'incomplete');
+});
+
+test('a missing S2 does not invalidate a valid S0 to S1 comparison', () => {
+  const document = makeDocument();
+  const summary = document.main_state_summaries[2];
+  const removedIds = [...summary.main_run_ids];
+  summary.main_run_ids = [];
+  summary.attempt_run_ids = [];
+  summary.status = 'not_started';
+  summary.valid_comparable_main_run_count = 0;
+  summary.missing_planned_slots = summary.slot_details.map((slot) => slot.run_slot);
+  summary.slot_details.forEach((slot) => {
+    slot.status = 'missing';
+    slot.selected_run_id = null;
+  });
+  summary.common_protocol_identity = null;
+  document.run_table = document.run_table.filter((row) => !removedIds.includes(row.run_id));
+  const result = evaluateWithFrozenPilot(document);
+  assert.equal(result.transitions[1].comparison_eligible, true);
+  assert.notEqual(result.transitions[1].delta_fitness_roc, null);
+  assert.notEqual(result.transitions[1].classification, null);
+  assert.equal(result.transitions[2].comparison_eligible, false);
+  assert.equal(result.transitions[2].delta_fitness_roc, null);
+  assert.equal(result.transitions[3].comparison_eligible, false);
+  assert.equal(result.transitions[3].delta_fitness_roc, null);
+  assert.equal(result.status, 'incomplete');
 });
 
 test('missing frozen calibration blocks x3 bounds and all complete fitness scores', () => {
@@ -479,7 +669,7 @@ test('incomplete pilot leaves epsilon and transition classes unavailable but kee
   document.pilot_status.slot_details[4].status = 'missing';
   document.pilot_status.slot_details[4].selected_run_id = null;
   document.run_table = document.run_table.filter((row) => row.run_id !== 'pilot-run-4');
-  const result = evaluateTask04Metrics(document);
+  const result = evaluateWithFrozenPilot(document);
   assert.equal(result.configuration.pilot_change_thresholds.x1.value, null);
   assert.equal(result.states[0].generalized_fitness_roc !== null, true);
   assert.ok(result.transitions.slice(1).every((transition) => transition.classification === null));
@@ -495,7 +685,7 @@ test('equal-weight sensitivity uses the same main measurements and can reverse a
       S3: { x1_ms: 4, x2_ms: 4, x3_cpu_ms_per_success: 4, x4_error_pct: 1.6 },
     },
   });
-  const result = evaluateTask04Metrics(document);
+  const result = evaluateWithFrozenPilot(document);
   const transition = result.transitions[1];
   assert.equal(transition.aggregate_direction_roc, 'Deterioration');
   assert.equal(transition.aggregate_direction_equal_weights, 'Improvement');
