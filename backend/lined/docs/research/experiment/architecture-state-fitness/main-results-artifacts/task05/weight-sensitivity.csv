@@ -1,0 +1,5 @@
+state,comparison_eligible,comparison_status,generalized_fitness_roc,generalized_fitness_equal_weights,delta_fitness_roc,delta_fitness_equal_weights,aggregate_direction_roc,aggregate_direction_equal_weights,aggregate_direction_differs
+S0,false,not_applicable_no_previous_state,0.8271524803816177,0.6797747008480393,,,,,
+S1,true,complete,0.8274744386151961,0.6801504237745098,0.00032195823357838993,0.0003757229264705897,Improvement,Improvement,false
+S2,true,partial_evidence,,,,,,,
+S3,true,partial_evidence,,,,,,,

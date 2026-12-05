@@ -1,0 +1,21 @@
+state,state_status,admissibility,admissibility_complete,metric_id,metric_name,value,unit,minimum,maximum,range,bound_direction,admissible_bound,signed_deviation,normalized_fitness,individual_pass,violation_magnitude,roc_weight,roc_weight_fraction,equal_weight,metric_status
+S0,complete,Inadmissible,true,x1,Conflict detection P95 response time,81.14209999999996,ms,65.39614999999996,160.25729999999976,94.8611499999998,upper,1000,918.8579000000001,0.95942895,true,0,0.20666666666666667,62/300,0.2,complete
+S0,complete,Inadmissible,true,x2,Free-slot calculation P95 response time,1125.9344999999998,ms,1111.3859499999999,1375.6268499999999,264.2409,upper,1000,-125.93449999999984,0.4370327500000001,false,125.93449999999984,0.20666666666666667,62/300,0.2,complete
+S0,complete,Inadmissible,true,x3,Backend and database CPU time per successful HTTP request,1128.2152166666667,CPU ms/request,1123.6548766666667,1207.6568733333334,84.00199666666663,upper,3434.343434343434,2306.1282176767672,0.8357451375735294,true,0,0.09,27/300,0.2,complete
+S0,complete,Inadmissible,true,x4,Failed HTTP request rate,0,%,0,0,0,upper,1,1,1,true,0,0.45666666666666667,137/300,0.2,complete
+S0,complete,Inadmissible,true,x5,Maximum method-level cyclomatic complexity,16,count,16,16,0,upper,10,-6,0.16666666666666666,false,6,0.04,12/300,0.2,deterministic_static_metric
+S1,complete,Inadmissible,true,x1,Conflict detection P95 response time,81.35679999999996,ms,78.23625,154.69744999999995,76.46119999999995,upper,1000,918.6432,0.9593216,true,0,0.20666666666666667,62/300,0.2,complete
+S1,complete,Inadmissible,true,x2,Free-slot calculation P95 response time,1123.09895,ms,1082.9469,1428.1464999999994,345.19959999999946,upper,1000,-123.09895000000006,0.438450525,false,123.09895000000006,0.20666666666666667,62/300,0.2,complete
+S1,complete,Inadmissible,true,x3,Backend and database CPU time per successful HTTP request,1124.3125,CPU ms/request,1119.7474033333333,1171.11881,51.371406666666644,upper,3434.343434343434,2310.030934343434,0.8363133272058824,true,0,0.09,27/300,0.2,complete
+S1,complete,Inadmissible,true,x4,Failed HTTP request rate,0,%,0,0,0,upper,1,1,1,true,0,0.45666666666666667,137/300,0.2,complete
+S1,complete,Inadmissible,true,x5,Maximum method-level cyclomatic complexity,16,count,16,16,0,upper,10,-6,0.16666666666666666,false,6,0.04,12/300,0.2,deterministic_static_metric
+S2,incomplete,Inadmissible,false,x1,Conflict detection P95 response time,4002.4569,ms,4001.85495,4004.0227,2.167750000000069,upper,1000,-3002.4569,0,false,3002.4569,0.20666666666666667,62/300,0.2,complete
+S2,incomplete,Inadmissible,false,x2,Free-slot calculation P95 response time,4002.439,ms,4001.9638999999997,4004.05665,2.092750000000251,upper,1000,-3002.439,0,false,3002.439,0.20666666666666667,62/300,0.2,complete
+S2,incomplete,Inadmissible,false,x3,Backend and database CPU time per successful HTTP request,,CPU ms/request,,,,upper,3434.343434343434,,,,null,0.09,27/300,0.2,incomplete
+S2,incomplete,Inadmissible,false,x4,Failed HTTP request rate,100,%,100,100,0,upper,1,-99,0,false,99,0.45666666666666667,137/300,0.2,complete
+S2,incomplete,Inadmissible,false,x5,Maximum method-level cyclomatic complexity,16,count,16,16,0,upper,10,-6,0.16666666666666666,false,6,0.04,12/300,0.2,deterministic_static_metric
+S3,incomplete,Inadmissible,false,x1,Conflict detection P95 response time,4002.7286,ms,4002.0841,4003.54575,1.4616500000001906,upper,1000,-3002.7286,0,false,3002.7286,0.20666666666666667,62/300,0.2,complete
+S3,incomplete,Inadmissible,false,x2,Free-slot calculation P95 response time,4002.68175,ms,4002.36525,4003.72215,1.3569000000002234,upper,1000,-3002.68175,0,false,3002.68175,0.20666666666666667,62/300,0.2,complete
+S3,incomplete,Inadmissible,false,x3,Backend and database CPU time per successful HTTP request,,CPU ms/request,,,,upper,3434.343434343434,,,,null,0.09,27/300,0.2,incomplete
+S3,incomplete,Inadmissible,false,x4,Failed HTTP request rate,100,%,100,100,0,upper,1,-99,0,false,99,0.45666666666666667,137/300,0.2,complete
+S3,incomplete,Inadmissible,false,x5,Maximum method-level cyclomatic complexity,16,count,16,16,0,upper,10,-6,0.16666666666666666,false,6,0.04,12/300,0.2,deterministic_static_metric
