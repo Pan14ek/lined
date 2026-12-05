@@ -695,9 +695,7 @@ blocks in the fixed order S0, S1, S2, S3, for twenty main runs. Both require a s
 calibration. Use `--resume` after an interrupted or invalid attempt; completed valid runs are
 skipped, while a new attempt is written to a new directory and cites the previous failure reason.
 The orchestration stops at the first invalid/infrastructure-failed attempt and preserves all
-earlier evidence. The current original calibration and amendment A1 both record `no_candidate_passed`
-with no selected rate. Do not run formal pilot or main phases until a calibration decision approves
-a frozen rate and the Task 04 collector has been reviewed.
+earlier evidence. The original calibration and A1 remain historical no_candidate_passed outcomes. Amendment A2 approved and froze 1 aggregate RPS; Task 04 is implemented and reviewed. Five formal S0 pilot slots have been collected and validated, and their metric-change thresholds are frozen. See [06 — S0 pilot results](../../docs/research/experiment/architecture-state-fitness/06-pilot-results.md). Main measurements remain unstarted.
 
 ### Arrival model and timing policy
 
@@ -778,10 +776,12 @@ SHA-256 for every analyzed source file. Its standalone Gradle project uses Check
 does not alter product Checkstyle or SpotBugs gates. The test fixture checks method extraction and
 excludes constructor/initializer complexity.
 
-The saved Task 03 artifacts currently contain 43 manifests, no pilot or main runs, and no selected
-rate in either calibration decision. Collection measured x5=16 in each state. Some Task 03 records
-remain evidence-invalid; their raw records and reasons are preserved. The Task 04 collector does
-not start workload phases or change the calibration decision.
+The current preserved Task 03 output includes five original-calibration runs, six A1 runs, and
+five S0 pilot runs. The 2026-12-05 Task 04 collection validated all 16 records, including all five
+pilot slots; no main runs exist. A2 approved 1 aggregate RPS. The original and A1
+no_candidate_passed outcomes remain unchanged. Collection measured x5=16 in each state. Earlier
+invalid evidence remains preserved with its reason. Task 04 does not start workload phases or change
+the calibration decision.
 
 Task 03 manifests include container resource limits/status and CPU utilization but do not include
 memory usage samples or a SQL busy-retrieval query count. The output reports those as unavailable
