@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { computeConfigHash, HARNESS_DIR, PROTOCOL } from './task03-config.mjs';
+import { scenarioArrivalPlan, scenarioStartOffsetMs } from './calibration.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENDPOINTS = ['conflicts', 'free_slots'];
@@ -41,12 +42,12 @@ export function createRawEvidenceAccumulator() {
     known_metrics: new Set(),
     malformed_line_count: 0,
     ignored_point_count: 0,
+    dropped_iterations: { available: false, invalid: false, value: 0 },
   };
 }
 
 function finiteNumber(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 function countByKey(target, key) {
@@ -70,6 +71,16 @@ export function aggregateRawK6Point(evidence, point, phase) {
   }
 
   const tags = point.data?.tags ?? {};
+  if (point.metric === 'dropped_iterations' && tags.phase === phase) {
+    const dropped = finiteNumber(point.data?.value);
+    if (dropped === null || dropped < 0) {
+      evidence.dropped_iterations.invalid = true;
+    } else {
+      evidence.dropped_iterations.available = true;
+      evidence.dropped_iterations.value += dropped;
+    }
+    return;
+  }
   const endpoint = tags.endpoint;
   if (tags.phase !== phase || !ENDPOINTS.includes(endpoint)) {
     evidence.ignored_point_count += 1;
@@ -156,8 +167,12 @@ export function extractK6P95(summary, endpoint, phase = 'measurement') {
 }
 
 function phaseName(phase) {
-  if (phase === 'calibration-amendment-A1' || phase === 'calibration_amendment') {
-    return 'calibration_amendment_a1';
+  const amendment = /^calibration-amendment-(.+)$/i.exec(phase ?? '');
+  if (amendment) {
+    return `calibration_amendment_${amendment[1].toLowerCase()}`;
+  }
+  if (phase === 'calibration_amendment') {
+    return 'calibration_amendment';
   }
   return phase;
 }
@@ -176,7 +191,7 @@ function phaseRunKind(manifest) {
 }
 
 function expectedRunConfigHash(manifest) {
-  if (!Number.isInteger(Number(manifest.target_rps)) || Number(manifest.target_rps) < 1) {
+  if (!Number.isInteger(manifest.target_rps) || manifest.target_rps < 1) {
     return null;
   }
   const runKind = phaseRunKind(manifest);
@@ -191,7 +206,7 @@ function expectedRunConfigHash(manifest) {
     timeout: PROTOCOL.run_protocol.http_timeout_ms,
     drain: PROTOCOL.run_protocol.graceful_drain_seconds,
   };
-  return computeConfigHash(Number(manifest.target_rps), {
+  return computeConfigHash(manifest.target_rps, {
     run_kind: runKind,
     warmup_seconds: durations.warmup,
     measurement_seconds: durations.measurement,
@@ -205,8 +220,8 @@ function expectedState(state) {
 }
 
 function sameNumber(first, second, tolerance = 1e-6) {
-  return Number.isFinite(Number(first)) && Number.isFinite(Number(second))
-    && Math.abs(Number(first) - Number(second)) <= tolerance;
+  return finiteNumber(first) !== null && finiteNumber(second) !== null
+    && Math.abs(first - second) <= tolerance;
 }
 
 function requireNumber(value, label, errors) {
@@ -344,7 +359,8 @@ function validateCpuBoundary(manifest, errors) {
   }
   const firstRequestMs = requestIntervals.length > 0 ? Math.min(...requestIntervals.map((item) => item.first)) : null;
   const lastRequestMs = requestIntervals.length > 0 ? Math.max(...requestIntervals.map((item) => item.last)) : null;
-  if (Number(manifest.attempted_requests) > 0 && requestIntervals.length === 0) {
+  const manifestAttempts = finiteNumber(manifest.attempted_requests);
+  if (manifestAttempts !== null && manifestAttempts > 0 && requestIntervals.length === 0) {
     errors.push('measurement_request_timeline_missing_or_invalid');
   }
 
@@ -476,14 +492,20 @@ function normalizeEndpoint(manifest, endpoint, rawEvidence, summary, errors) {
     errors.push(`${endpoint}_http_duration_sample_count_mismatch`);
   }
   const manifestTrend = manifestEndpoint?.response_time_ms;
-  if (manifestTrend && latencyCount !== Number(manifestTrend.count)) {
-    errors.push(`${endpoint}_manifest_latency_count_mismatch`);
+  if (manifestTrend) {
+    const manifestLatencyCount = finiteNumber(manifestTrend.count);
+    if (manifestLatencyCount === null || latencyCount !== manifestLatencyCount) {
+      errors.push(`${endpoint}_manifest_latency_count_mismatch`);
+    }
   }
   if (latencyCount > 0 && p95 === null) {
     errors.push(`${endpoint}_k6_p95_missing`);
   }
-  if (p95 !== null && manifestTrend?.p95 !== undefined && !sameNumber(p95, manifestTrend.p95)) {
-    errors.push(`${endpoint}_k6_p95_manifest_mismatch`);
+  if (manifestTrend && Object.hasOwn(manifestTrend, 'p95')) {
+    const bothUnavailableWithoutSamples = p95 === null && manifestTrend.p95 === null && latencyCount === 0;
+    if (!bothUnavailableWithoutSamples && !sameNumber(p95, manifestTrend.p95)) {
+      errors.push(`${endpoint}_k6_p95_manifest_mismatch`);
+    }
   }
 
   return {
@@ -502,12 +524,18 @@ function normalizeEndpoint(manifest, endpoint, rawEvidence, summary, errors) {
 }
 
 function validateStateAndFixture(manifest, errors) {
-  const acceptedPhases = ['calibration', 'calibration-amendment-A1', 'calibration_amendment', 'diagnostic', 'smoke', 'pilot', 'main'];
-  if (!acceptedPhases.includes(manifest.phase)) {
+  const amendmentPhase = /^calibration-amendment-.+$/i.test(manifest.phase ?? '');
+  const acceptedPhases = ['calibration', 'calibration_amendment', 'diagnostic', 'smoke', 'pilot', 'main'];
+  if (!acceptedPhases.includes(manifest.phase) && !amendmentPhase) {
     errors.push('run_phase_missing_or_unknown');
   }
   if (!Number.isInteger(manifest.target_rps) || manifest.target_rps < 1) {
     errors.push('target_rps_missing_or_invalid');
+  }
+  const phase = phaseName(manifest.phase);
+  const expectedRunKind = phase === 'smoke' ? 'smoke' : phase === 'diagnostic' ? 'diagnostic' : 'formal';
+  if (phaseRunKind(manifest) !== expectedRunKind) {
+    errors.push('run_kind_does_not_match_task03_phase');
   }
   const measurementStart = Date.parse(manifest.measurement_start_utc ?? '');
   const measurementEnd = Date.parse(manifest.measurement_end_utc ?? '');
@@ -546,6 +574,28 @@ function validateStateAndFixture(manifest, errors) {
   if (typeof manifest.request_sequence_sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(manifest.request_sequence_sha256)) {
     errors.push('request_sequence_hash_missing_or_invalid');
   }
+  if (typeof manifest.run_slot !== 'string' || manifest.run_slot.length === 0) {
+    errors.push('run_slot_missing_or_invalid');
+  }
+  if (!Number.isSafeInteger(manifest.attempt) || manifest.attempt < 1) {
+    errors.push('run_attempt_missing_or_invalid');
+  }
+  if (manifest.repeat_reason !== null && manifest.repeat_reason !== undefined
+    && typeof manifest.repeat_reason !== 'string') {
+    errors.push('run_repeat_reason_invalid');
+  }
+  if (manifest.phase === 'pilot'
+    && !new RegExp(`^pilot-S0-(0[1-${PROTOCOL.run_protocol.pilot_runs_per_state}])$`).test(manifest.run_slot ?? '')) {
+    errors.push('pilot_run_slot_not_in_task03_plan');
+  }
+  if (manifest.phase === 'main') {
+    const mainSlot = /^main-(S[0-3])-(\d{2})$/.exec(manifest.run_slot ?? '');
+    if (!mainSlot || mainSlot[1] !== manifest.state
+      || Number(mainSlot[2]) < 1
+      || Number(mainSlot[2]) > PROTOCOL.run_protocol.main_runs_per_state) {
+      errors.push('main_run_slot_not_in_task03_plan');
+    }
+  }
 }
 
 function validateRunCounters(manifest, endpoints, errors) {
@@ -571,28 +621,227 @@ function validateRunCounters(manifest, endpoints, errors) {
   return { attempted, successful, failed, failedRatePct: expectedFailureRate };
 }
 
+function approvedMeasurementSeconds(manifest) {
+  return phaseRunKind(manifest) === 'smoke'
+    ? PROTOCOL.smoke.measurement_seconds
+    : PROTOCOL.run_protocol.measurement_seconds;
+}
+
+function validateApprovedAggregateRate(manifest, phase, targetRps, errors) {
+  let approvedRates = null;
+  const amendmentPhase = typeof phase === 'string' && phase.startsWith('calibration_amendment_');
+  if (phase === 'calibration') {
+    approvedRates = PROTOCOL.calibration.aggregate_rates_rps;
+  } else if (amendmentPhase) {
+    const amendmentId = phase.slice('calibration_amendment_'.length);
+    const amendmentKey = Object.keys(PROTOCOL.calibration_amendments ?? {})
+      .find((key) => key.toLowerCase() === amendmentId);
+    approvedRates = amendmentKey ? PROTOCOL.calibration_amendments[amendmentKey].aggregate_rates_rps : null;
+  } else if (phase === 'smoke') {
+    approvedRates = [PROTOCOL.smoke.aggregate_rate_rps];
+  }
+  if (approvedRates && !approvedRates.includes(targetRps)) {
+    errors.push(`${phase}_aggregate_rps_not_approved_by_task03`);
+  } else if ((phase === 'calibration_amendment' || amendmentPhase) && !approvedRates) {
+    errors.push('calibration_amendment_rate_set_missing_or_unknown');
+  }
+  if (manifest.phase === 'calibration-amendment-A1' && !approvedRates) {
+    errors.push('calibration_amendment_rate_set_missing_or_unknown');
+  }
+}
+
+function validateWorkloadSchedule(manifest, endpoints, totals, rawEvidence, errors) {
+  const phase = phaseName(manifest.phase);
+  const targetRps = finiteNumber(manifest.target_rps);
+  validateApprovedAggregateRate(manifest, phase, targetRps, errors);
+  const scheduledSeconds = finiteNumber(manifest.scheduled_arrival_seconds);
+  const expectedSeconds = approvedMeasurementSeconds(manifest);
+  if (scheduledSeconds === null || !sameNumber(scheduledSeconds, expectedSeconds, 1e-9)) {
+    errors.push('scheduled_arrival_duration_missing_or_mismatched');
+  }
+
+  let expectedPerEndpoint = null;
+  let arrivalPlan = null;
+  if (targetRps !== null && Number.isInteger(targetRps) && targetRps > 0) {
+    arrivalPlan = scenarioArrivalPlan(targetRps);
+    if (scheduledSeconds !== null) {
+      const derived = arrivalPlan.endpoint_rps * scheduledSeconds;
+      if (Number.isSafeInteger(derived)) {
+        expectedPerEndpoint = derived;
+      } else {
+        errors.push('expected_attempts_per_endpoint_not_integer');
+      }
+    }
+  } else {
+    errors.push('approved_aggregate_rps_missing_or_invalid');
+  }
+
+  const recordedPlan = manifest.arrival_rate_plan;
+  const expectedOffset = targetRps !== null && Number.isInteger(targetRps) && targetRps > 0
+    ? scenarioStartOffsetMs(targetRps)
+    : null;
+  if (!recordedPlan || arrivalPlan === null
+    || !sameNumber(recordedPlan.rate_per_scenario, arrivalPlan.rate_per_scenario, 1e-9)
+    || recordedPlan.time_unit !== arrivalPlan.time_unit
+    || !sameNumber(recordedPlan.endpoint_rps, arrivalPlan.endpoint_rps, 1e-9)
+    || !sameNumber(recordedPlan.aggregate_rps, arrivalPlan.aggregate_rps, 1e-9)
+    || !sameNumber(recordedPlan.scenario_start_offset_ms, expectedOffset, 1e-9)
+    || scheduledSeconds === null
+    || !sameNumber(recordedPlan.scenario_duration_seconds,
+      scheduledSeconds - expectedOffset / 1000, 1e-9)) {
+    errors.push('arrival_rate_plan_missing_or_mismatched');
+  }
+
+  for (const endpoint of ENDPOINTS) {
+    const evidence = endpoints[endpoint];
+    if (expectedPerEndpoint === null || evidence.expected_attempts === null
+      || evidence.expected_attempts !== expectedPerEndpoint) {
+      errors.push(`${endpoint}_expected_attempts_per_endpoint_mismatch`);
+    }
+    if (expectedPerEndpoint !== null && evidence.attempted_requests !== expectedPerEndpoint) {
+      errors.push(`${endpoint}_actual_requests_do_not_match_approved_schedule`);
+    }
+    const endpointObservedRps = scheduledSeconds !== null && scheduledSeconds > 0
+      && evidence.attempted_requests !== null
+      ? evidence.attempted_requests / scheduledSeconds
+      : null;
+    if (endpointObservedRps === null || !sameNumber(evidence.observed_rps, endpointObservedRps, 1e-9)) {
+      errors.push(`${endpoint}_observed_arrival_rate_missing_or_mismatched`);
+    }
+  }
+  if (endpoints.conflicts.attempted_requests !== null
+    && endpoints.free_slots.attempted_requests !== null
+    && endpoints.conflicts.attempted_requests !== endpoints.free_slots.attempted_requests) {
+    errors.push('endpoint_attempt_distribution_not_50_50');
+  }
+
+  const generator = manifest.generator_health;
+  if (expectedPerEndpoint === null
+    || finiteNumber(generator?.expected_requests_per_endpoint) !== expectedPerEndpoint
+    || finiteNumber(generator?.actual_requests_per_endpoint?.conflicts) !== endpoints.conflicts.attempted_requests
+    || finiteNumber(generator?.actual_requests_per_endpoint?.free_slots) !== endpoints.free_slots.attempted_requests) {
+    errors.push('generator_health_request_counts_mismatch');
+  }
+
+  const droppedManifestCopies = [
+    finiteNumber(manifest.dropped_iterations),
+    finiteNumber(manifest.measurement_evidence?.dropped_iterations),
+  ];
+  const generatorDropped = finiteNumber(generator?.dropped_iterations);
+  if (droppedManifestCopies.some((value) => value === null)
+    || droppedManifestCopies.some((value) => value !== droppedManifestCopies[0])) {
+    errors.push('dropped_iterations_manifest_copies_missing_or_mismatched');
+  }
+  const rawDropped = rawEvidence.dropped_iterations;
+  let droppedIterations = null;
+  let droppedEvidenceStatus = 'unavailable';
+  if (rawDropped.invalid) {
+    errors.push('raw_dropped_iterations_invalid');
+    droppedEvidenceStatus = 'invalid';
+  } else if (rawDropped.available) {
+    droppedIterations = rawDropped.value;
+    droppedEvidenceStatus = 'raw_k6';
+    if (droppedManifestCopies[0] === null || !sameNumber(droppedIterations, droppedManifestCopies[0], 1e-9)) {
+      errors.push('dropped_iterations_raw_manifest_mismatch');
+    }
+  } else if (droppedManifestCopies.every((value) => value === 0)) {
+    droppedIterations = 0;
+    droppedEvidenceStatus = 'zero_confirmed_by_task03_manifest';
+  } else {
+    errors.push('raw_dropped_iterations_missing');
+  }
+  if (droppedIterations !== null && droppedIterations > 0) {
+    errors.push('dropped_iterations_nonzero');
+  }
+  if (generatorDropped !== null && droppedManifestCopies[0] !== null
+    && !sameNumber(generatorDropped, droppedManifestCopies[0], 1e-9)) {
+    errors.push('dropped_iterations_generator_health_mismatch');
+  }
+  if (generator?.schedule_sustained !== undefined) {
+    const independentlySustained = expectedPerEndpoint !== null
+      && endpoints.conflicts.attempted_requests === expectedPerEndpoint
+      && endpoints.free_slots.attempted_requests === expectedPerEndpoint
+      && droppedIterations === 0;
+    if (generator.schedule_sustained !== independentlySustained) {
+      errors.push('generator_schedule_flag_disagrees_with_reconciled_workload');
+    }
+  }
+
+  const observedRps = scheduledSeconds !== null && scheduledSeconds > 0 && totals.attempted !== null
+    ? totals.attempted / scheduledSeconds
+    : null;
+  if (observedRps === null || !sameNumber(manifest.observed_rps, observedRps, 1e-9)) {
+    errors.push('observed_arrival_rate_missing_or_mismatched');
+  }
+  if (targetRps !== null && observedRps !== null && !sameNumber(observedRps, targetRps, 1e-9)) {
+    errors.push('observed_arrival_rate_does_not_match_approved_aggregate_rps');
+  }
+
+  return {
+    target_rps: targetRps,
+    scheduled_seconds: scheduledSeconds,
+    approved_scheduled_seconds: expectedSeconds,
+    expected_attempts_per_endpoint: expectedPerEndpoint,
+    actual_attempts_per_endpoint: {
+      conflicts: endpoints.conflicts.attempted_requests,
+      free_slots: endpoints.free_slots.attempted_requests,
+    },
+    observed_arrival_rate_by_endpoint_rps: {
+      conflicts: scheduledSeconds !== null && scheduledSeconds > 0 && endpoints.conflicts.attempted_requests !== null
+        ? endpoints.conflicts.attempted_requests / scheduledSeconds : null,
+      free_slots: scheduledSeconds !== null && scheduledSeconds > 0 && endpoints.free_slots.attempted_requests !== null
+        ? endpoints.free_slots.attempted_requests / scheduledSeconds : null,
+    },
+    expected_request_distribution: '50/50',
+    observed_request_distribution: endpoints.conflicts.attempted_requests !== null
+      && endpoints.free_slots.attempted_requests !== null
+      && totals.attempted > 0
+      ? {
+        conflicts_pct: 100 * endpoints.conflicts.attempted_requests / totals.attempted,
+        free_slots_pct: 100 * endpoints.free_slots.attempted_requests / totals.attempted,
+      }
+      : null,
+    dropped_iterations: droppedIterations,
+    dropped_iterations_evidence_status: droppedEvidenceStatus,
+    observed_arrival_rate_rps: observedRps,
+    generator_schedule_flag: generator?.schedule_sustained ?? null,
+    generator_schedule_flag_used_as_approval: false,
+  };
+}
+
 function metricValue(value, reason = null) {
-  return { value, null_reason: value === null ? reason : null };
+  const available = finiteNumber(value) !== null;
+  return {
+    value: available ? value : null,
+    null_reason: available ? null : reason ?? 'metric_value_unavailable_or_nonfinite',
+  };
 }
 
 export function calculateDynamicMetrics({ endpoints, attempted, successful, failed, backendCpuSeconds, databaseCpuSeconds }) {
   const x1 = endpoints.conflicts.p95_ms;
   const x2 = endpoints.free_slots.p95_ms;
-  const x3 = successful === 0 || !Number.isFinite(successful)
+  const successfulNumber = finiteNumber(successful);
+  const attemptedNumber = finiteNumber(attempted);
+  const failedNumber = finiteNumber(failed);
+  const backendSeconds = finiteNumber(backendCpuSeconds);
+  const databaseSeconds = finiteNumber(databaseCpuSeconds);
+  const x3 = successfulNumber === null || successfulNumber === 0
+    || backendSeconds === null || databaseSeconds === null
     ? null
-    : backendCpuSeconds === null || databaseCpuSeconds === null
-      ? null
-      : 1000 * (backendCpuSeconds + databaseCpuSeconds) / successful;
-  const x4 = attempted > 0 && Number.isFinite(failed) ? 100 * failed / attempted : null;
+    : 1000 * (backendSeconds + databaseSeconds) / successfulNumber;
+  const x4 = attemptedNumber !== null && attemptedNumber > 0 && failedNumber !== null
+    ? 100 * failedNumber / attemptedNumber
+    : null;
   return {
     x1_ms: metricValue(x1, endpoints.conflicts.latency_sample_count > 0 ? 'conflict_k6_p95_unavailable' : 'no_conflict_latency_samples'),
     x2_ms: metricValue(x2, endpoints.free_slots.latency_sample_count > 0 ? 'free_slots_k6_p95_unavailable' : 'no_free_slots_latency_samples'),
     x3_cpu_ms_per_success: metricValue(x3,
-      successful === 0 ? 'successful_request_denominator_zero'
-        : !Number.isFinite(successful) ? 'successful_request_denominator_unavailable'
-          : 'cpu_counter_evidence_unavailable'),
+      successfulNumber === 0 ? 'successful_request_denominator_zero'
+        : successfulNumber === null ? 'successful_request_denominator_unavailable'
+          : backendSeconds === null || databaseSeconds === null ? 'cpu_counter_evidence_unavailable'
+            : 'cpu_metric_unavailable'),
     x4_error_pct: metricValue(x4,
-      !Number.isFinite(attempted) ? 'attempted_request_denominator_unavailable' : 'attempted_request_denominator_zero'),
+      attemptedNumber === null ? 'attempted_request_denominator_unavailable' : 'attempted_request_denominator_zero'),
   };
 }
 
@@ -620,7 +869,7 @@ export function validateRunEvidence({
   summary,
   manifestPath = null,
   staticComplexityByState = {},
-  frozenCalibrationRate = undefined,
+  frozenCalibration = undefined,
 }) {
   const phase = phaseName(manifest.phase);
   const errors = [];
@@ -638,26 +887,36 @@ export function validateRunEvidence({
   const endpoints = Object.fromEntries(ENDPOINTS.map((endpoint) => [endpoint,
     normalizeEndpoint(manifest, endpoint, rawEvidence, summary, errors)]));
   const totals = validateRunCounters(manifest, endpoints, errors);
+  const workload = validateWorkloadSchedule(manifest, endpoints, totals, rawEvidence, errors);
   const cpu = validateCpuBoundary(manifest, errors);
   const configuration = configProvenance(manifest, phase);
   if (configuration.status === 'recorded_historical_hash_not_reproduced') {
     warnings.push('recorded_config_hash_does_not_match_current_task03_source');
-    if (phase === 'main') {
-      errors.push('main_config_hash_not_reproduced_from_current_task03_source');
-    }
-    if (phase === 'pilot') {
-      errors.push('pilot_config_hash_not_reproduced_from_current_task03_source');
-    }
   }
   if (manifest.validity !== 'valid') {
     errors.push(`task03_run_validity_${manifest.validity ?? 'missing'}`);
   }
-  if ((phase === 'pilot' || phase === 'main') && frozenCalibrationRate !== undefined) {
-    if (frozenCalibrationRate === null) {
-      errors.push(`${phase}_calibration_not_approved`);
-    } else if (manifest.target_rps !== frozenCalibrationRate) {
+  const repeatedPhase = phase === 'pilot' || phase === 'main';
+  let matchesFrozenCalibration = !repeatedPhase;
+  if (repeatedPhase && frozenCalibration?.approved !== true) {
+    errors.push(`${phase}_frozen_calibration_missing_or_invalid`);
+  } else if (repeatedPhase) {
+    const frozenRate = finiteNumber(frozenCalibration.selected_aggregate_rps);
+    if (frozenRate === null || manifest.target_rps !== frozenRate) {
       errors.push(`${phase}_rate_does_not_match_frozen_calibration`);
     }
+    if (manifest.fixture_checksum !== frozenCalibration.fixture_reference_checksum
+      || manifest.fixture_reference_checksum !== frozenCalibration.fixture_reference_checksum) {
+      errors.push(`${phase}_fixture_checksum_does_not_match_frozen_calibration`);
+    }
+    if (!configuration.matches_current_task03_protocol) {
+      errors.push(`${phase}_config_hash_not_reproduced_from_current_task03_source`);
+    }
+    matchesFrozenCalibration = frozenRate !== null
+      && manifest.target_rps === frozenRate
+      && manifest.fixture_checksum === frozenCalibration.fixture_reference_checksum
+      && manifest.fixture_reference_checksum === frozenCalibration.fixture_reference_checksum
+      && configuration.matches_current_task03_protocol;
   }
 
   const staticMeasurement = staticComplexityByState[manifest.state];
@@ -693,7 +952,7 @@ export function validateRunEvidence({
     ])),
     response_structure_failures: ENDPOINTS.reduce((total, endpoint) => total + endpoints[endpoint].response_structure_failures, 0),
     auth_or_fixture_failures: ENDPOINTS.reduce((total, endpoint) => total + endpoints[endpoint].auth_or_fixture_failures, 0),
-    dropped_iterations: finiteNumber(manifest.dropped_iterations),
+    dropped_iterations: workload.dropped_iterations,
     completed_iterations: finiteNumber(manifest.completed_iterations),
     generator_health: manifest.generator_health ?? null,
     arrival_rate_plan: manifest.arrival_rate_plan ?? null,
@@ -716,6 +975,9 @@ export function validateRunEvidence({
     database_cpu_counter_boundaries: manifest.cpu_counter_boundaries?.postgres ?? null,
     cpu_boundary_skew_ms: { start: cpu.startSkewMs, end: cpu.endSkewMs },
     configuration_provenance: configuration,
+    frozen_calibration_provenance: frozenCalibration ?? null,
+    matches_frozen_calibration: matchesFrozenCalibration,
+    workload_validation: workload,
     raw_line_error_count: rawEvidence.malformed_line_count,
     raw_http_duration_samples_complete: allLatencySamplesAvailable,
     validation_warnings: warnings,
@@ -726,8 +988,14 @@ export function validateRunEvidence({
   const notScientificPhase = ['diagnostic', 'smoke'].includes(phase);
   const mainEligible = phase === 'main'
     && rowValidity === 'valid'
+    && matchesFrozenCalibration
     && configuration.matches_current_task03_protocol
-    && (frozenCalibrationRate === undefined || manifest.target_rps === frozenCalibrationRate);
+    && workload.expected_attempts_per_endpoint !== null;
+  const pilotEligible = phase === 'pilot'
+    && rowValidity === 'valid'
+    && matchesFrozenCalibration
+    && configuration.matches_current_task03_protocol
+    && workload.expected_attempts_per_endpoint !== null;
   const nullReasons = Object.fromEntries(Object.entries(metrics)
     .filter(([, value]) => value.value === null)
     .map(([name, value]) => [name, value.null_reason]));
@@ -740,6 +1008,10 @@ export function validateRunEvidence({
     task03_phase: manifest.phase ?? null,
     state: manifest.state ?? null,
     state_commit_sha: manifest.state_commit_sha ?? null,
+    run_slot: manifest.run_slot ?? null,
+    attempt: finiteNumber(manifest.attempt),
+    repeat_reason: manifest.repeat_reason ?? null,
+    retry_reason: manifest.repeat_reason ?? null,
     image_id: manifest.backend_image_id ?? null,
     image_reference: manifest.backend_image_reference ?? null,
     fixture_checksum: manifest.fixture_checksum ?? null,
@@ -757,14 +1029,15 @@ export function validateRunEvidence({
     attempted_requests: totals.attempted,
     successful_requests: totals.successful,
     failed_requests: totals.failed,
-    dropped_iterations: finiteNumber(manifest.dropped_iterations),
+    dropped_iterations: workload.dropped_iterations,
     completed_iterations: finiteNumber(manifest.completed_iterations),
     backend_cpu_delta_s: cpu.backendSeconds,
     db_cpu_delta_s: cpu.databaseSeconds,
-    observed_arrival_rate_rps: finiteNumber(manifest.observed_rps),
+    observed_arrival_rate_rps: workload.observed_arrival_rate_rps,
     per_endpoint: endpoints,
     validity: rowValidity,
     invalid_reason: errors.length > 0 ? errors.join('; ') : null,
+    pilot_sample_eligible: pilotEligible,
     main_sample_eligible: mainEligible,
     excluded_from_main_reason: phase !== 'main'
       ? notScientificPhase ? `${phase}_phase_never_contributes_to_main` : `${phase}_phase_separate_from_main`
@@ -859,27 +1132,181 @@ function candidateRunIds(result) {
   return ids;
 }
 
-function loadCalibrationReferences(artifactsDir) {
-  const records = [];
-  const files = [
-    ['original_calibration', path.join(artifactsDir, 'calibration', 'result.json')],
-    ['calibration_amendment_a1', path.join(artifactsDir, 'calibration', 'amendments', 'A1', 'result.json')],
-  ];
-  for (const [source, filePath] of files) {
-    if (!fs.existsSync(filePath)) {
-      records.push({ source, path: filePath, available: false, result: null, run_ids: [] });
-      continue;
-    }
-    const result = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    records.push({
-      source,
-      path: filePath,
-      available: true,
-      result,
-      run_ids: [...candidateRunIds(result).keys()],
-    });
+function walkFilesNamed(directory, name, files = []) {
+  if (!fs.existsSync(directory)) {
+    return files;
   }
-  return records;
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const child = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      walkFilesNamed(child, name, files);
+    } else if (entry.isFile() && entry.name === name) {
+      files.push(child);
+    }
+  }
+  return files;
+}
+
+function calibrationResultSource(artifactsDir, resultPath) {
+  const relative = path.relative(artifactsDir, resultPath).split(path.sep).join('/');
+  if (relative === 'calibration/result.json') {
+    return 'original_calibration';
+  }
+  const amendment = /^calibration\/amendments\/(.+)\/result\.json$/i.exec(relative);
+  return amendment ? `calibration_amendment_${amendment[1].replaceAll('/', '_').toLowerCase()}` : 'unrecognized_calibration_result';
+}
+
+function loadCalibrationReferences(artifactsDir) {
+  const calibrationDirectory = path.join(artifactsDir, 'calibration');
+  const expectedFiles = [path.join(calibrationDirectory, 'result.json'),
+    ...walkFilesNamed(path.join(calibrationDirectory, 'amendments'), 'result.json')];
+  const uniqueFiles = [...new Set(expectedFiles)].sort();
+  return uniqueFiles.map((filePath) => {
+    if (!fs.existsSync(filePath)) {
+      return {
+        source: calibrationResultSource(artifactsDir, filePath),
+        path: filePath,
+        available: false,
+        result: null,
+        run_ids: [],
+      };
+    }
+    try {
+      const result = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      return {
+        source: calibrationResultSource(artifactsDir, filePath),
+        path: filePath,
+        available: true,
+        result,
+        run_ids: [...candidateRunIds(result).keys()],
+      };
+    } catch (error) {
+      return {
+        source: calibrationResultSource(artifactsDir, filePath),
+        path: filePath,
+        available: false,
+        result: null,
+        run_ids: [],
+        parse_error: error.message,
+      };
+    }
+  });
+}
+
+export function validateFrozenCalibration(artifactsDir) {
+  const sourceDir = path.resolve(artifactsDir);
+  const frozenPath = path.join(sourceDir, 'calibration', 'frozen-config.json');
+  const errors = [];
+  let frozen = null;
+  if (!fs.existsSync(frozenPath)) {
+    errors.push('frozen_calibration_config_missing');
+  } else {
+    try {
+      frozen = JSON.parse(fs.readFileSync(frozenPath, 'utf8'));
+    } catch {
+      errors.push('frozen_calibration_config_invalid_json');
+    }
+  }
+
+  const selectedRate = finiteNumber(frozen?.selected_aggregate_rps);
+  if (selectedRate === null || !Number.isInteger(selectedRate) || selectedRate < 1) {
+    errors.push('frozen_calibration_selected_rps_missing_or_invalid');
+  }
+  let sourceResultPath = path.join(sourceDir, 'calibration', 'result.json');
+  if (frozen?.source_result_path !== undefined && frozen.source_result_path !== null) {
+    if (typeof frozen.source_result_path !== 'string' || frozen.source_result_path.length === 0
+      || path.isAbsolute(frozen.source_result_path)) {
+      errors.push('frozen_calibration_source_result_path_invalid');
+      sourceResultPath = null;
+    } else {
+      sourceResultPath = path.resolve(sourceDir, frozen.source_result_path);
+    }
+  }
+  const relativeResultPath = sourceResultPath === null ? null : path.relative(sourceDir, sourceResultPath);
+  const sourceInsideArtifacts = relativeResultPath !== null
+    && !path.isAbsolute(relativeResultPath)
+    && relativeResultPath !== '..'
+    && !relativeResultPath.startsWith(`..${path.sep}`);
+  if (sourceResultPath !== null && !sourceInsideArtifacts) {
+    errors.push('frozen_calibration_source_result_path_outside_artifacts');
+  }
+  const recognizedSource = sourceInsideArtifacts
+    ? calibrationResultSource(sourceDir, sourceResultPath)
+    : 'unrecognized_calibration_result';
+  if (sourceResultPath !== null && recognizedSource === 'unrecognized_calibration_result') {
+    errors.push('frozen_calibration_source_result_path_unrecognized');
+  }
+  let result = null;
+  let sourceResultSha256 = null;
+  if (!sourceInsideArtifacts) {
+    // A malformed reference is never followed outside the input artifact directory.
+  } else if (!fs.existsSync(sourceResultPath)) {
+    errors.push('frozen_calibration_referenced_result_missing');
+  } else {
+    try {
+      const bytes = fs.readFileSync(sourceResultPath);
+      result = JSON.parse(bytes.toString('utf8'));
+      sourceResultSha256 = createHash('sha256').update(bytes).digest('hex');
+    } catch {
+      errors.push('frozen_calibration_referenced_result_invalid');
+    }
+  }
+  if (typeof frozen?.source_result_sha256 !== 'string'
+    || !/^[a-f0-9]{64}$/i.test(frozen.source_result_sha256)
+    || frozen.source_result_sha256 !== sourceResultSha256) {
+    errors.push('frozen_calibration_source_result_sha256_mismatch');
+  }
+  if (result?.complete !== true) {
+    errors.push('frozen_calibration_result_not_complete');
+  }
+  if (frozen?.schema_version !== 1) {
+    errors.push('frozen_calibration_schema_version_unsupported');
+  }
+  const expectedResultPhase = recognizedSource === 'original_calibration' ? 'calibration' : 'calibration_amendment';
+  if (result && result.phase !== expectedResultPhase) {
+    errors.push('frozen_calibration_result_phase_mismatch');
+  }
+  if (result && recognizedSource.startsWith('calibration_amendment_')) {
+    const referencedAmendment = recognizedSource.slice('calibration_amendment_'.length);
+    if (typeof result.amendment !== 'string' || result.amendment.toLowerCase() !== referencedAmendment) {
+      errors.push('frozen_calibration_amendment_identity_mismatch');
+    }
+  }
+  if (result?.state !== PROTOCOL.calibration.state) {
+    errors.push('frozen_calibration_result_state_mismatch');
+  }
+  if (selectedRate !== null && result?.selected_aggregate_rps !== selectedRate) {
+    errors.push('frozen_calibration_selected_rps_result_mismatch');
+  }
+  const fixtureChecksum = PROTOCOL.fixture_reference.checksum;
+  if (frozen?.fixture_reference_checksum !== fixtureChecksum
+    || result?.fixture_reference_checksum !== fixtureChecksum) {
+    errors.push('frozen_calibration_fixture_checksum_mismatch');
+  }
+  const currentTask03ConfigHash = selectedRate === null ? null : computeConfigHash(selectedRate, {
+    run_kind: 'formal',
+    warmup_seconds: PROTOCOL.run_protocol.warmup_seconds,
+    measurement_seconds: PROTOCOL.run_protocol.measurement_seconds,
+  }).toString('hex');
+  if (typeof frozen?.config_hash !== 'string'
+    || frozen.config_hash !== currentTask03ConfigHash) {
+    errors.push('frozen_calibration_task03_config_hash_mismatch');
+  }
+
+  return {
+    approved: errors.length === 0,
+    path: frozenPath,
+    source: recognizedSource,
+    source_result_path: sourceResultPath,
+    source_result_sha256: sourceResultSha256,
+    selected_aggregate_rps: selectedRate,
+    fixture_reference_checksum: frozen?.fixture_reference_checksum ?? null,
+    recorded_task03_config_hash: frozen?.config_hash ?? null,
+    expected_current_task03_config_hash: currentTask03ConfigHash,
+    source_result_complete: result?.complete ?? null,
+    source_result_selected_aggregate_rps: finiteNumber(result?.selected_aggregate_rps),
+    validation_errors: errors,
+  };
 }
 
 export function summarizeFiveRunValues(values, expectedCount = PROTOCOL.run_protocol.main_runs_per_state) {
@@ -912,30 +1339,155 @@ export function summarizeFiveRunValues(values, expectedCount = PROTOCOL.run_prot
 function phaseSummary(runRows, phase) {
   const rows = runRows.filter((row) => row.phase === phase);
   const mainEligibleRows = rows.filter((row) => row.main_sample_eligible);
+  const pilotEligibleRows = rows.filter((row) => row.pilot_sample_eligible);
+  const slots = new Set(rows.map((row) => row.run_slot).filter((slot) => typeof slot === 'string' && slot.length > 0));
+  const eligibleSlots = new Set(mainEligibleRows.map((row) => row.run_slot)
+    .filter((slot) => typeof slot === 'string' && slot.length > 0));
+  const pilotEligibleSlots = new Set(pilotEligibleRows.map((row) => row.run_slot)
+    .filter((slot) => typeof slot === 'string' && slot.length > 0));
   return {
     phase,
     record_count: rows.length,
+    unique_run_slot_count: slots.size,
     evidence_valid_count: rows.filter((row) => row.validity === 'valid').length,
     evidence_invalid_count: rows.filter((row) => row.validity !== 'valid').length,
-    main_sample_eligible_count: mainEligibleRows.length,
+    main_sample_eligible_count: eligibleSlots.size,
+    main_sample_eligible_attempt_count: mainEligibleRows.length,
+    pilot_sample_eligible_count: pilotEligibleSlots.size,
+    pilot_sample_eligible_attempt_count: pilotEligibleRows.length,
     run_ids: rows.map((row) => row.run_id),
     contributes_to_main: mainEligibleRows.length > 0,
+  };
+}
+
+function plannedSlotIds(phase, state, expectedCount) {
+  if (phase === 'pilot') {
+    return state === 'S0'
+      ? Array.from({ length: expectedCount }, (_, index) => `pilot-S0-${String(index + 1).padStart(2, '0')}`)
+      : [];
+  }
+  return Array.from({ length: expectedCount }, (_, index) =>
+    `main-${state}-${String(index + 1).padStart(2, '0')}`);
+}
+
+function hasUnfavorableAttemptEvidence(row) {
+  const failed = finiteNumber(row.failed_requests);
+  const authFixtureFailures = finiteNumber(row.diagnostics?.auth_or_fixture_failures) ?? 0;
+  const nonAuthFailures = failed === null ? 0 : Math.max(0, failed - authFixtureFailures);
+  return (finiteNumber(row.dropped_iterations) ?? 0) > 0
+    || (finiteNumber(row.diagnostics?.timeout_count) ?? 0) > 0
+    || nonAuthFailures > 0;
+}
+
+function selectPlannedSlots(rows, phase, state, expectedCount, eligibilityField) {
+  const planned = plannedSlotIds(phase, state, expectedCount);
+  const bySlot = new Map();
+  for (const row of rows) {
+    if (typeof row.run_slot !== 'string' || row.run_slot.length === 0) {
+      continue;
+    }
+    const slotRows = bySlot.get(row.run_slot) ?? [];
+    slotRows.push(row);
+    bySlot.set(row.run_slot, slotRows);
+  }
+
+  const selectedRows = [];
+  const missingPlannedSlots = [];
+  const unqualifiedPlannedSlots = [];
+  const ambiguousDuplicates = [];
+  const preservedAdverseAttempts = [];
+  const slotDetails = planned.map((slotId) => {
+    const attempts = [...(bySlot.get(slotId) ?? [])].sort((left, right) =>
+      (finiteNumber(left.attempt) ?? Number.MAX_SAFE_INTEGER)
+      - (finiteNumber(right.attempt) ?? Number.MAX_SAFE_INTEGER));
+    const validAttempts = attempts.filter((row) => row.validity === 'valid');
+    const eligibleAttempts = validAttempts.filter((row) => row[eligibilityField] === true);
+    const adverseAttempts = attempts.filter((row) => row.validity !== 'valid' && hasUnfavorableAttemptEvidence(row));
+    if (adverseAttempts.length > 0) {
+      preservedAdverseAttempts.push({
+        run_slot: slotId,
+        run_ids: adverseAttempts.map((row) => row.run_id),
+      });
+    }
+    let selected = null;
+    let status = 'missing';
+    if (attempts.length === 0) {
+      missingPlannedSlots.push(slotId);
+    } else if (validAttempts.length > 1) {
+      status = 'ambiguous_duplicate_valid_attempts';
+      ambiguousDuplicates.push({
+        run_slot: slotId,
+        run_ids: validAttempts.map((row) => row.run_id),
+        attempts: validAttempts.map((row) => row.attempt),
+      });
+    } else if (adverseAttempts.length > 0) {
+      status = 'preserved_adverse_attempt_blocks_retry_selection';
+      unqualifiedPlannedSlots.push(slotId);
+    } else if (eligibleAttempts.length === 1) {
+      selected = eligibleAttempts[0];
+      selectedRows.push(selected);
+      status = attempts.length > 1 ? 'completed_after_retry' : 'complete';
+    } else {
+      status = 'no_valid_eligible_attempt';
+      unqualifiedPlannedSlots.push(slotId);
+    }
+    return {
+      run_slot: slotId,
+      status,
+      selected_run_id: selected?.run_id ?? null,
+      selected_attempt: finiteNumber(selected?.attempt),
+      attempts: attempts.map((row) => ({
+        run_id: row.run_id,
+        attempt: finiteNumber(row.attempt),
+        validity: row.validity ?? 'missing',
+        sample_eligible: row[eligibilityField] === true,
+        repeat_reason: row.repeat_reason ?? null,
+        retry_reason: row.repeat_reason ?? null,
+        failure_classification: row.diagnostics?.task03_failure_classification ?? null,
+      })),
+    };
+  });
+  const plannedSet = new Set(planned);
+  const unexpectedRunSlots = [...bySlot.keys()].filter((slot) => !plannedSet.has(slot)).sort();
+  const missingSlotRows = rows.filter((row) => typeof row.run_slot !== 'string' || row.run_slot.length === 0);
+  const unexpectedValidRows = rows.filter((row) => row.validity === 'valid'
+    && ((!plannedSet.has(row.run_slot)) || typeof row.run_slot !== 'string' || row.run_slot.length === 0));
+  return {
+    planned_slots: planned,
+    observed_planned_slot_count: planned.filter((slot) => (bySlot.get(slot) ?? []).length > 0).length,
+    selected_rows: selectedRows,
+    missing_planned_slots: missingPlannedSlots,
+    unqualified_planned_slots: unqualifiedPlannedSlots,
+    ambiguous_duplicate_valid_attempts: ambiguousDuplicates,
+    preserved_adverse_attempts: preservedAdverseAttempts,
+    unexpected_run_slots: unexpectedRunSlots,
+    missing_slot_run_ids: missingSlotRows.map((row) => row.run_id),
+    unexpected_valid_run_ids: unexpectedValidRows.map((row) => row.run_id),
+    slot_details: slotDetails,
   };
 }
 
 export function buildMainStateSummaries(runRows, staticMetrics, expectedCount = PROTOCOL.run_protocol.main_runs_per_state) {
   const staticByState = Object.fromEntries((staticMetrics?.states ?? []).map((item) => [item.state, item]));
   const allMain = runRows.filter((row) => row.phase === 'main');
-  const identities = new Set(allMain.filter((row) => row.validity === 'valid')
-    .map((row) => stableJson(row._comparison)));
-  const globallyComparable = identities.size <= 1;
+  const plans = Object.fromEntries(Object.keys(PROTOCOL.architecture_states).map((state) => [state,
+    selectPlannedSlots(allMain.filter((row) => row.state === state), 'main', state, expectedCount, 'main_sample_eligible')]));
+  const selectedRows = Object.values(plans).flatMap((plan) => plan.selected_rows);
+  const identities = new Set(selectedRows.map((row) => stableJson(row._comparison)));
+  const unexpectedValidRows = Object.values(plans).some((plan) => plan.unexpected_valid_run_ids.length > 0);
+  const globallyComparable = identities.size <= 1 && !unexpectedValidRows;
 
   return Object.keys(PROTOCOL.architecture_states).map((state) => {
     const rows = allMain.filter((row) => row.state === state);
-    const eligibleRows = rows.filter((row) => row.validity === 'valid'
-      && row.main_sample_eligible
-      && globallyComparable);
-    const allRowsValid = rows.length === expectedCount && eligibleRows.length === expectedCount;
+    const plan = plans[state];
+    const eligibleRows = plan.selected_rows;
+    const allRowsValid = plan.missing_planned_slots.length === 0
+      && plan.unqualified_planned_slots.length === 0
+      && plan.ambiguous_duplicate_valid_attempts.length === 0
+      && plan.unexpected_run_slots.length === 0
+      && plan.missing_slot_run_ids.length === 0
+      && eligibleRows.length === expectedCount
+      && globallyComparable;
     const staticResult = staticByState[state];
     const dynamicFields = [
       ['x1_ms', 'ms'],
@@ -953,7 +1505,9 @@ export function buildMainStateSummaries(runRows, staticMetrics, expectedCount = 
           minimum: null,
           maximum: null,
           range: null,
-          status: rows.length === 0 ? 'not_started' : globallyComparable ? 'incomplete' : 'noncomparable',
+          status: rows.length === 0
+            ? 'not_started'
+            : globallyComparable ? 'incomplete' : 'noncomparable',
         };
       return [field, { unit, ...summary }];
     }));
@@ -963,7 +1517,7 @@ export function buildMainStateSummaries(runRows, staticMetrics, expectedCount = 
       ? 'not_started'
       : !globallyComparable
         ? 'noncomparable'
-        : rows.length !== expectedCount || eligibleRows.length !== expectedCount
+        : !allRowsValid
           ? 'incomplete'
           : Object.values(dynamicMetrics).every((metric) => metric.status === 'complete')
             ? 'complete'
@@ -971,12 +1525,19 @@ export function buildMainStateSummaries(runRows, staticMetrics, expectedCount = 
     return {
       state,
       expected_main_run_count: expectedCount,
-      observed_main_run_count: rows.length,
-      valid_comparable_main_run_count: eligibleRows.length,
+      observed_main_run_count: plan.observed_planned_slot_count,
+      valid_comparable_main_run_count: globallyComparable ? eligibleRows.length : 0,
       status,
-      main_run_ids: rows.map((row) => row.run_id),
+      main_run_ids: eligibleRows.map((row) => row.run_id),
+      attempt_run_ids: rows.map((row) => row.run_id),
+      missing_planned_slots: plan.missing_planned_slots,
+      unqualified_planned_slots: plan.unqualified_planned_slots,
+      ambiguous_duplicate_valid_attempts: plan.ambiguous_duplicate_valid_attempts,
+      preserved_adverse_attempts: plan.preserved_adverse_attempts,
+      unexpected_run_slots: plan.unexpected_run_slots,
+      slot_details: plan.slot_details,
       common_protocol_identity: globallyComparable && identities.size > 0
-        ? allMain.find((row) => row.validity === 'valid')?._comparison ?? null
+        ? selectedRows[0]?._comparison ?? null
         : null,
       dynamic_metrics: dynamicMetrics,
       x5_complexity: {
@@ -991,23 +1552,38 @@ export function buildMainStateSummaries(runRows, staticMetrics, expectedCount = 
 
 export function summarizePilotEvidence(runRows, expectedCount, calibrationApproved) {
   const rows = runRows.filter((row) => row.phase === 'pilot');
-  const validS0Rows = rows.filter((row) => row.state === 'S0' && row.validity === 'valid');
+  const s0Rows = rows.filter((row) => row.state === 'S0');
+  const plan = selectPlannedSlots(s0Rows, 'pilot', 'S0', expectedCount, 'pilot_sample_eligible');
+  const validS0Rows = plan.selected_rows;
   const identities = new Set(validS0Rows.map((row) => stableJson(row._comparison)));
-  const comparable = identities.size <= 1;
+  const comparable = identities.size <= 1
+    && plan.unexpected_valid_run_ids.length === 0
+    && plan.unexpected_run_slots.length === 0;
+  const complete = plan.missing_planned_slots.length === 0
+    && plan.unqualified_planned_slots.length === 0
+    && plan.ambiguous_duplicate_valid_attempts.length === 0
+    && validS0Rows.length === expectedCount;
   const status = rows.length === 0
     ? calibrationApproved ? 'not_started' : 'not_started_calibration_not_approved'
     : !comparable
       ? 'noncomparable'
-      : rows.length !== expectedCount || validS0Rows.length !== expectedCount
+      : !complete
         ? 'incomplete'
         : 'complete';
   return {
     expected_s0_run_count: expectedCount,
     record_count: rows.length,
-    observed_run_count: validS0Rows.length,
+    observed_run_count: plan.observed_planned_slot_count,
     valid_comparable_run_count: comparable ? validS0Rows.length : 0,
-    run_ids: rows.map((row) => row.run_id),
+    run_ids: validS0Rows.map((row) => row.run_id),
+    attempt_run_ids: rows.map((row) => row.run_id),
     invalid_run_ids: rows.filter((row) => row.validity !== 'valid').map((row) => row.run_id),
+    missing_planned_slots: plan.missing_planned_slots,
+    unqualified_planned_slots: plan.unqualified_planned_slots,
+    ambiguous_duplicate_valid_attempts: plan.ambiguous_duplicate_valid_attempts,
+    preserved_adverse_attempts: plan.preserved_adverse_attempts,
+    unexpected_run_slots: plan.unexpected_run_slots,
+    slot_details: plan.slot_details,
     status,
   };
 }
@@ -1022,14 +1598,8 @@ export async function collectMetrics({ artifactsDir, staticMetrics, manifestPath
   const paths = manifestPaths ?? walkManifests(path.join(sourceDir, 'runs'));
   const calibrationReferences = loadCalibrationReferences(sourceDir);
   const originalCalibration = calibrationReferences.find((item) => item.source === 'original_calibration');
-  const amendmentA1 = calibrationReferences.find((item) => item.source === 'calibration_amendment_a1');
-  const frozenCalibration = [amendmentA1, originalCalibration].find((reference) =>
-    reference?.available
-      && reference.result?.complete === true
-      && Number.isInteger(reference.result.selected_aggregate_rps)
-      && reference.result.selected_aggregate_rps > 0
-  );
-  const frozenCalibrationRate = frozenCalibration?.result.selected_aggregate_rps ?? null;
+  const amendmentCalibrations = calibrationReferences.filter((item) => item.source.startsWith('calibration_amendment_'));
+  const frozenCalibration = validateFrozenCalibration(sourceDir);
   const referencedRunIds = new Map();
   for (const reference of calibrationReferences) {
     for (const runId of reference.run_ids) {
@@ -1049,6 +1619,10 @@ export async function collectMetrics({ artifactsDir, staticMetrics, manifestPath
         phase: 'unknown',
         state: null,
         state_commit_sha: null,
+        run_slot: null,
+        attempt: null,
+        repeat_reason: null,
+        retry_reason: null,
         image_id: null,
         fixture_checksum: null,
         config_hash: null,
@@ -1099,7 +1673,7 @@ export async function collectMetrics({ artifactsDir, staticMetrics, manifestPath
       summary,
       manifestPath,
       staticComplexityByState: Object.fromEntries((staticMetrics?.states ?? []).map((item) => [item.state, item])),
-      frozenCalibrationRate,
+      frozenCalibration,
     });
     if (evidenceErrors.length > 0) {
       row.validity = 'invalid';
@@ -1111,7 +1685,8 @@ export async function collectMetrics({ artifactsDir, staticMetrics, manifestPath
     row.calibration_result_references = referencedRunIds.get(row.run_id) ?? [];
     row.evidence_role = row.calibration_result_references.length > 0
       ? 'referenced_calibration_candidate'
-      : row.phase === 'calibration' || row.phase === 'calibration_amendment_a1'
+      : row.phase === 'calibration' || row.phase === 'calibration_amendment'
+        || row.phase?.startsWith('calibration_amendment_')
         ? 'unreferenced_calibration_attempt'
         : row.phase === 'diagnostic' || row.phase === 'smoke'
           ? `${row.phase}_only`
@@ -1135,9 +1710,13 @@ export async function collectMetrics({ artifactsDir, staticMetrics, manifestPath
     phase_summaries: phaseSummaries,
     calibration_decisions: {
       formal_run_gate: {
-        approved: frozenCalibrationRate !== null,
-        selected_aggregate_rps: frozenCalibrationRate,
-        source: frozenCalibration?.source ?? null,
+        approved: frozenCalibration.approved,
+        selected_aggregate_rps: frozenCalibration.approved ? frozenCalibration.selected_aggregate_rps : null,
+        source: frozenCalibration.approved ? frozenCalibration.source : null,
+        frozen_config_path: frozenCalibration.path,
+        source_result_path: frozenCalibration.source_result_path,
+        source_result_sha256: frozenCalibration.source_result_sha256,
+        validation_errors: frozenCalibration.validation_errors,
       },
       original: originalCalibration?.available ? {
         available: true,
@@ -1148,25 +1727,36 @@ export async function collectMetrics({ artifactsDir, staticMetrics, manifestPath
         tested_rates_rps: originalCalibration.result.tested_rates_rps ?? null,
         candidate_count: originalCalibration.run_ids.length,
       } : { available: false, result_path: originalCalibration?.path ?? null },
-      amendment_a1: amendmentA1?.available ? {
+      amendments: amendmentCalibrations.map((amendment) => amendment.available ? {
+        source: amendment.source,
         available: true,
-        result_path: amendmentA1.path,
-        complete: amendmentA1.result.complete ?? null,
-        decision: amendmentA1.result.decision ?? null,
-        selected_aggregate_rps: amendmentA1.result.selected_aggregate_rps ?? null,
-        tested_rates_rps: amendmentA1.result.tested_rates_rps ?? null,
-        candidate_count: amendmentA1.run_ids.length,
-        original_result_sha256: amendmentA1.result.original_result_sha256 ?? null,
-      } : { available: false, result_path: amendmentA1?.path ?? null },
+        result_path: amendment.path,
+        complete: amendment.result.complete ?? null,
+        decision: amendment.result.decision ?? null,
+        selected_aggregate_rps: finiteNumber(amendment.result.selected_aggregate_rps),
+        tested_rates_rps: amendment.result.tested_rates_rps ?? null,
+        candidate_count: amendment.run_ids.length,
+        original_result_sha256: amendment.result.original_result_sha256 ?? null,
+        referenced_by_frozen_config: frozenCalibration.source === amendment.source,
+      } : {
+        source: amendment.source,
+        available: false,
+        result_path: amendment.path,
+        parse_error: amendment.parse_error ?? null,
+      }),
       formal_pilot_or_main_runs_started_by_collector: false,
     },
-    pilot_status: summarizePilotEvidence(rows, PROTOCOL.run_protocol.pilot_runs_per_state, frozenCalibrationRate !== null),
+    pilot_status: summarizePilotEvidence(rows, PROTOCOL.run_protocol.pilot_runs_per_state, frozenCalibration.approved),
     main_state_summaries: mainStateSummaries,
     static_metrics: staticMetrics,
     limitations: [
-      'Historical Task 03 configuration hashes are retained and compared to the current Task 03 protocol; hashes that do not reproduce from current files are reported as historical and cannot qualify a main run.',
+      'The Task 03 frozen-config.json is the only formal calibration approval source; referenced result hashes, selected rates, fixture checksum, and current Task 03 calibration configuration are validated before pilot or main eligibility.',
+      'Task 03 run manifests use a run-specific config hash that includes timeout and drain parameters; it is validated against current Task 03 files and the frozen rate, while the frozen config hash follows Task 03’s separate frozen-calibration contract.',
+      'Every pilot and main run is reconciled against the approved aggregate rate, scheduled duration, per-endpoint expected attempts, raw request counts, 50/50 mix, dropped iterations, and observed arrival rate.',
+      'Historical Task 03 run configuration hashes are retained and compared to the current Task 03 protocol; hashes that do not reproduce from current files cannot qualify a formal sample.',
       'The collector consumes the recorded k6 per-endpoint p(95) value so the original k6 percentile convention is preserved; raw sample counts are reconciled separately.',
-      'A state summary is emitted only from five valid, comparable main runs. Incomplete, absent, or noncomparable samples retain null summaries.',
+      'Retries remain separate run-table rows; summaries count unique planned run slots. A slot with more than one valid attempt is ambiguous and cannot be selected. Missing and unqualified planned slots are reported explicitly.',
+      'A state summary is emitted only from five valid, comparable planned main slots. Incomplete, absent, ambiguous, or noncomparable samples retain null summaries.',
     ],
   };
 }

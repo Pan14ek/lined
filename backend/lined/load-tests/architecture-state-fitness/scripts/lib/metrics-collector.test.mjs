@@ -7,15 +7,18 @@ import {
   aggregateRawK6Point,
   buildMainStateSummaries,
   calculateDynamicMetrics,
+  collectMetrics,
   createRawEvidenceAccumulator,
   extractK6P95,
   parseRawK6Text,
   summarizePilotEvidence,
   summarizeFiveRunValues,
   validateRunEvidence,
+  validateFrozenCalibration,
   sha256Text,
 } from './metrics-collector.mjs';
 import { computeConfigHash, PROTOCOL } from './task03-config.mjs';
+import { scenarioArrivalPlan, scenarioStartOffsetMs } from './calibration.mjs';
 
 const COUNTERS = [
   'request_attempts',
@@ -88,7 +91,7 @@ function buildRawText(endpointConfigs, phase = 'measurement') {
   return lines.join('\n');
 }
 
-function buildEndpointManifest(config) {
+function buildEndpointManifest(config, expectedAttempts, scheduledSeconds) {
   const p95 = config.p95;
   return {
     attempted_requests: config.attempts,
@@ -105,15 +108,45 @@ function buildEndpointManifest(config) {
       p99: p95,
       max: p95,
     },
-    observed_rps: config.attempts / 300,
-    expected_attempts: config.attempts,
+    observed_rps: config.attempts / scheduledSeconds,
+    expected_attempts: expectedAttempts,
   };
 }
 
-function syntheticRun({ phase = 'main', successCount = 7, failureCount = 3, timeoutCount = 0, state = 'S0', configHash = null } = {}) {
+const APPROVED_TEST_FREEZE = {
+  approved: true,
+  selected_aggregate_rps: 1,
+  fixture_reference_checksum: FIXTURE_CHECKSUM,
+  recorded_task03_config_hash: 'test-frozen-config-hash',
+};
+
+function syntheticRun({
+  phase = 'main',
+  successCount: configuredSuccessCount,
+  failureCount: configuredFailureCount,
+  attemptsPerEndpoint: configuredAttemptsPerEndpoint,
+  droppedIterations = 0,
+  timeoutCount = 0,
+  state = 'S0',
+  targetRps = 1,
+  configHash = null,
+  runSlot = null,
+  attempt = 1,
+  repeatReason = null,
+  scheduleFlag = true,
+} = {}) {
+  const scheduledSeconds = phase === 'smoke' ? PROTOCOL.smoke.measurement_seconds : PROTOCOL.run_protocol.measurement_seconds;
+  const expectedAttempts = targetRps * scheduledSeconds / 2;
+  const explicitAttemptCounts = configuredSuccessCount !== undefined && configuredFailureCount !== undefined;
+  const attemptsPerEndpoint = configuredAttemptsPerEndpoint
+    ?? (explicitAttemptCounts ? configuredSuccessCount + configuredFailureCount : expectedAttempts);
+  const failureCount = configuredFailureCount ?? Math.floor(attemptsPerEndpoint * 0.3);
+  const successCount = configuredSuccessCount ?? attemptsPerEndpoint - failureCount;
+  const ratePlan = scenarioArrivalPlan(targetRps);
+  const startOffsetMs = scenarioStartOffsetMs(targetRps);
   const endpointConfig = {
     conflicts: {
-      attempts: 10,
+      attempts: attemptsPerEndpoint,
       successes: successCount,
       failures: failureCount,
       authFailures: 0,
@@ -123,7 +156,7 @@ function syntheticRun({ phase = 'main', successCount = 7, failureCount = 3, time
       p95: timeoutCount > 0 ? 4002.5 : 80,
     },
     free_slots: {
-      attempts: 10,
+      attempts: attemptsPerEndpoint,
       successes: successCount,
       failures: failureCount,
       authFailures: 0,
@@ -134,11 +167,11 @@ function syntheticRun({ phase = 'main', successCount = 7, failureCount = 3, time
     },
   };
   const totals = {
-    attempted_requests: 20,
+    attempted_requests: attemptsPerEndpoint * 2,
     successful_requests: successCount * 2,
     failed_requests: failureCount * 2,
-    dropped_iterations: 0,
-    completed_iterations: 20,
+    dropped_iterations: droppedIterations,
+    completed_iterations: attemptsPerEndpoint * 2,
   };
   const backendId = 'backend-container-id';
   const databaseId = 'database-container-id';
@@ -166,10 +199,24 @@ function syntheticRun({ phase = 'main', successCount = 7, failureCount = 3, time
     elapsed_seconds: 300,
     mean_utilization_pct: 100 * 5 / (2 * 300),
   };
-  const manifestEndpoints = Object.fromEntries(Object.entries(endpointConfig).map(([name, config]) => [name, buildEndpointManifest(config)]));
+  const manifestEndpoints = Object.fromEntries(Object.entries(endpointConfig).map(([name, config]) => [
+    name,
+    buildEndpointManifest(config, expectedAttempts, scheduledSeconds),
+  ]));
   const runKind = phase === 'smoke' ? 'smoke' : phase === 'diagnostic' ? 'diagnostic' : 'formal';
+  const rawText = buildRawText(endpointConfig);
+  const rawWithDropped = droppedIterations > 0
+    ? `${rawText}\n${JSON.stringify({
+      type: 'Point',
+      metric: 'dropped_iterations',
+      data: { value: droppedIterations, time: BASE_TIME, tags: { phase: 'measurement' } },
+    })}`
+    : rawText;
   const manifest = {
     run_id: `synthetic-${phase}-${state}`,
+    run_slot: runSlot ?? (phase === 'pilot' ? 'pilot-S0-01' : phase === 'main' ? `main-${state}-01` : `${phase}-${state}-01`),
+    attempt,
+    repeat_reason: repeatReason,
     phase,
     run_kind: runKind,
     state,
@@ -178,16 +225,21 @@ function syntheticRun({ phase = 'main', successCount = 7, failureCount = 3, time
     backend_image_id: backendImageId,
     fixture_checksum: FIXTURE_CHECKSUM,
     fixture_reference_checksum: FIXTURE_CHECKSUM,
-    config_hash: configHash ?? expectedConfigHash(1, runKind),
+    config_hash: configHash ?? expectedConfigHash(targetRps, runKind),
     request_sequence_sha256: 'a'.repeat(64),
-    target_rps: 1,
-    observed_rps: 20 / 300,
-    scheduled_arrival_seconds: 300,
+    target_rps: targetRps,
+    observed_rps: (attemptsPerEndpoint * 2) / scheduledSeconds,
+    arrival_rate_plan: {
+      ...ratePlan,
+      scenario_start_offset_ms: startOffsetMs,
+      scenario_duration_seconds: scheduledSeconds - startOffsetMs / 1000,
+    },
+    scheduled_arrival_seconds: scheduledSeconds,
     measurement_start_utc: BASE_TIME,
     measurement_end_utc: END_TIME,
     endpoints: manifestEndpoints,
     ...totals,
-    failed_request_rate_pct: failureCount * 10,
+    failed_request_rate_pct: attemptsPerEndpoint > 0 ? failureCount / attemptsPerEndpoint * 100 : null,
     backend_cpu_delta_s: 10,
     db_cpu_delta_s: 5,
     cpu_counter_boundaries: { backend: backendCpu, postgres: databaseCpu },
@@ -223,9 +275,14 @@ function syntheticRun({ phase = 'main', successCount = 7, failureCount = 3, time
       host: { model: 'MacBookPro18,1', chip: 'Apple M1 Pro', logical_cpu_cores: 10, physical_memory_bytes: 17_179_869_184 },
       tool_versions: { k6: 'k6 v2.0.0', backend_java: 'openjdk version "21.0.13.1"', postgres: 'PostgreSQL 16.16' },
     },
-    generator_health: { schedule_sustained: true, dropped_iterations: 0 },
+    generator_health: {
+      schedule_sustained: scheduleFlag,
+      expected_requests_per_endpoint: expectedAttempts,
+      actual_requests_per_endpoint: { conflicts: attemptsPerEndpoint, free_slots: attemptsPerEndpoint },
+      dropped_iterations: droppedIterations,
+    },
   };
-  return { manifest, rawText: buildRawText(endpointConfig), endpointConfig };
+  return { manifest, rawText: rawWithDropped, endpointConfig, expectedAttempts, scheduledSeconds };
 }
 
 function summaryFromRun(synthetic) {
@@ -247,6 +304,7 @@ function validated(synthetic, staticComplexity = { S0: { state_commit_sha: STATE
     rawEvidence: parseRawK6Text(synthetic.rawText),
     summary: summaryFromRun(synthetic),
     staticComplexityByState: staticComplexity,
+    frozenCalibration: APPROVED_TEST_FREEZE,
   });
 }
 
@@ -271,6 +329,33 @@ test('raw evidence filters endpoint and phase and retains failed timeout latency
     'endpoint_response_duration_ms{endpoint:conflicts,phase:measurement}': { values: { 'p(95)': 4002.5 } },
   } }, 'conflicts'), 4002.5);
   assert.equal(parseRawK6Text(`${JSON.stringify(points[3])}\nnot-json`).malformed_line_count, 1);
+});
+
+test('missing and nonnumeric P95 values stay unavailable while genuine zero remains numeric', () => {
+  const values = [null, undefined, '', ' ', false, true, '0', '12.5', Number.NaN, Number.POSITIVE_INFINITY];
+  for (const value of values) {
+    assert.equal(extractK6P95({ metrics: {
+      'endpoint_response_duration_ms{endpoint:conflicts,phase:measurement}': { values: { 'p(95)': value } },
+    } }, 'conflicts'), null);
+  }
+  assert.equal(extractK6P95({ metrics: {
+    'endpoint_response_duration_ms{endpoint:conflicts,phase:measurement}': { values: { 'p(95)': 0 } },
+  } }, 'conflicts'), 0);
+
+  const nullP95Run = syntheticRun();
+  nullP95Run.endpointConfig.conflicts.p95 = null;
+  nullP95Run.manifest.endpoints.conflicts.response_time_ms.p95 = null;
+  const nullP95Row = validated(nullP95Run);
+  assert.equal(nullP95Row.x1_ms, null);
+  assert.equal(nullP95Row.metric_null_reasons.x1_ms, 'conflict_k6_p95_unavailable');
+  assert.match(nullP95Row.invalid_reason, /conflicts_k6_p95_missing/);
+
+  const zeroP95Run = syntheticRun();
+  zeroP95Run.endpointConfig.conflicts.p95 = 0;
+  zeroP95Run.manifest.endpoints.conflicts.response_time_ms.p95 = 0;
+  const zeroP95Row = validated(zeroP95Run);
+  assert.equal(zeroP95Row.x1_ms, 0);
+  assert.equal(zeroP95Row.metric_null_reasons.x1_ms, undefined);
 });
 
 test('x3 converts cumulative CPU seconds to CPU milliseconds per successful request', () => {
@@ -311,16 +396,65 @@ test('x4 is reported as a percentage, not a fraction', () => {
 });
 
 test('genuine service overload remains a valid measured outcome with timeouts preserved', () => {
-  const run = syntheticRun({ successCount: 0, failureCount: 10, timeoutCount: 10 });
+  const run = syntheticRun({ successCount: 0, failureCount: 150, timeoutCount: 150 });
   const row = validated(run);
   assert.equal(row.validity, 'valid');
   assert.equal(row.x1_ms, 4002.5);
   assert.equal(row.x2_ms, 4001.5);
   assert.equal(row.x3_cpu_ms_per_success, null);
   assert.equal(row.x4_error_pct, 100);
-  assert.equal(row.diagnostics.timeout_count, 20);
+  assert.equal(row.diagnostics.timeout_count, 300);
   assert.equal(row.dropped_iterations, 0);
   assert.equal(row.diagnostics.task03_failure_classification, 'measured_architecture_outcome');
+});
+
+test('an incomplete schedule is rejected even when Task 03 flags it as sustained', () => {
+  const run = syntheticRun({ attemptsPerEndpoint: 10, scheduleFlag: true });
+  const row = validated(run);
+  assert.equal(row.validity, 'invalid');
+  assert.equal(row.main_sample_eligible, false);
+  assert.equal(row.attempted_requests, 20);
+  assert.equal(row.observed_arrival_rate_rps, 20 / 300);
+  assert.equal(row.diagnostics.workload_validation.expected_attempts_per_endpoint, 150);
+  assert.match(row.invalid_reason, /conflicts_actual_requests_do_not_match_approved_schedule/);
+  assert.match(row.invalid_reason, /free_slots_actual_requests_do_not_match_approved_schedule/);
+});
+
+test('run table identity fields retain Task 03 slot, attempt and retry reason', () => {
+  const run = syntheticRun({
+    runSlot: 'main-S0-03',
+    attempt: 2,
+    repeatReason: 'measurement_infrastructure_failure: CPU stats unavailable',
+  });
+  const row = validated(run);
+  assert.equal(row.run_slot, 'main-S0-03');
+  assert.equal(row.attempt, 2);
+  assert.equal(row.repeat_reason, 'measurement_infrastructure_failure: CPU stats unavailable');
+  assert.equal(row.retry_reason, row.repeat_reason);
+});
+
+test('workload validation reconciles endpoint mix, dropped iterations and observed arrival rate', () => {
+  const mixRun = syntheticRun();
+  const mixEvidence = parseRawK6Text(mixRun.rawText);
+  mixEvidence.endpoints.free_slots.counters.request_attempts.value -= 1;
+  const mixRow = validateRunEvidence({
+    manifest: mixRun.manifest,
+    rawEvidence: mixEvidence,
+    summary: summaryFromRun(mixRun),
+    frozenCalibration: APPROVED_TEST_FREEZE,
+  });
+  assert.match(mixRow.invalid_reason, /endpoint_attempt_distribution_not_50_50/);
+
+  const droppedRun = syntheticRun({ attemptsPerEndpoint: 149, droppedIterations: 1 });
+  const droppedRow = validated(droppedRun);
+  assert.equal(droppedRow.dropped_iterations, 1);
+  assert.equal(droppedRow.diagnostics.workload_validation.dropped_iterations_evidence_status, 'raw_k6');
+  assert.match(droppedRow.invalid_reason, /dropped_iterations_nonzero/);
+
+  const arrivalRun = syntheticRun();
+  arrivalRun.manifest.observed_rps = 0.5;
+  const arrivalRow = validated(arrivalRun);
+  assert.match(arrivalRow.invalid_reason, /observed_arrival_rate_missing_or_mismatched/);
 });
 
 test('missing raw counters invalidate evidence rather than becoming zero', () => {
@@ -392,6 +526,7 @@ test('request sequence evidence is verified against its manifest hash and approv
     rawEvidence: parseRawK6Text(run.rawText),
     summary: summaryFromRun(run),
     manifestPath,
+    frozenCalibration: APPROVED_TEST_FREEZE,
   });
 
   try {
@@ -420,15 +555,14 @@ test('source-state and current configuration mismatches invalidate main evidence
   assert.equal(configRow.diagnostics.configuration_provenance.status, 'recorded_historical_hash_not_reproduced');
 });
 
-test('main evidence requires an approved calibration rate and exact rate match', () => {
+test('pilot and main evidence require a valid frozen calibration config and exact rate match', () => {
   const unapprovedRun = syntheticRun();
   const unapprovedRow = validateRunEvidence({
     manifest: unapprovedRun.manifest,
     rawEvidence: parseRawK6Text(unapprovedRun.rawText),
     summary: summaryFromRun(unapprovedRun),
-    frozenCalibrationRate: null,
   });
-  assert.match(unapprovedRow.invalid_reason, /main_calibration_not_approved/);
+  assert.match(unapprovedRow.invalid_reason, /main_frozen_calibration_missing_or_invalid/);
   assert.equal(unapprovedRow.main_sample_eligible, false);
 
   const wrongRateRun = syntheticRun();
@@ -438,7 +572,7 @@ test('main evidence requires an approved calibration rate and exact rate match',
     manifest: wrongRateRun.manifest,
     rawEvidence: parseRawK6Text(wrongRateRun.rawText),
     summary: summaryFromRun(wrongRateRun),
-    frozenCalibrationRate: 1,
+    frozenCalibration: APPROVED_TEST_FREEZE,
   });
   assert.match(wrongRateRow.invalid_reason, /main_rate_does_not_match_frozen_calibration/);
 
@@ -447,9 +581,88 @@ test('main evidence requires an approved calibration rate and exact rate match',
     manifest: unapprovedPilot.manifest,
     rawEvidence: parseRawK6Text(unapprovedPilot.rawText),
     summary: summaryFromRun(unapprovedPilot),
-    frozenCalibrationRate: null,
   });
-  assert.match(pilotRow.invalid_reason, /pilot_calibration_not_approved/);
+  assert.match(pilotRow.invalid_reason, /pilot_frozen_calibration_missing_or_invalid/);
+});
+
+test('frozen calibration follows an explicitly referenced amendment and verifies its evidence hash', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lined-task04-frozen-calibration-'));
+  const resultPath = path.join(directory, 'calibration', 'amendments', 'A2', 'result.json');
+  const frozenPath = path.join(directory, 'calibration', 'frozen-config.json');
+  const result = {
+    schema_version: 1,
+    phase: 'calibration_amendment',
+    amendment: 'A2',
+    state: 'S0',
+    fixture_reference_checksum: FIXTURE_CHECKSUM,
+    complete: true,
+    decision: 'highest_tested_passing_rate',
+    selected_aggregate_rps: 1,
+  };
+  const frozenConfigHash = computeConfigHash(1, {
+    run_kind: 'formal',
+    warmup_seconds: PROTOCOL.run_protocol.warmup_seconds,
+    measurement_seconds: PROTOCOL.run_protocol.measurement_seconds,
+  }).toString('hex');
+  const resultBytes = `${JSON.stringify(result, null, 2)}\n`;
+  const frozen = {
+    schema_version: 1,
+    selected_aggregate_rps: 1,
+    source_result_path: 'calibration/amendments/A2/result.json',
+    source_result_sha256: sha256Text(resultBytes),
+    fixture_reference_checksum: FIXTURE_CHECKSUM,
+    config_hash: frozenConfigHash,
+  };
+
+  try {
+    fs.mkdirSync(path.dirname(resultPath), { recursive: true });
+    fs.writeFileSync(resultPath, resultBytes);
+    fs.writeFileSync(frozenPath, `${JSON.stringify(frozen, null, 2)}\n`);
+    const valid = validateFrozenCalibration(directory);
+    assert.equal(valid.approved, true);
+    assert.equal(valid.source, 'calibration_amendment_a2');
+    assert.equal(valid.selected_aggregate_rps, 1);
+    assert.deepEqual(valid.validation_errors, []);
+
+    fs.writeFileSync(resultPath, `${JSON.stringify({ ...result, selected_aggregate_rps: 2 }, null, 2)}\n`);
+    const tampered = validateFrozenCalibration(directory);
+    assert.equal(tampered.approved, false);
+    assert.match(tampered.validation_errors.join(';'), /source_result_sha256_mismatch/);
+    assert.match(tampered.validation_errors.join(';'), /selected_rps_result_mismatch/);
+
+    fs.rmSync(frozenPath);
+    const missing = validateFrozenCalibration(directory);
+    assert.equal(missing.approved, false);
+    assert.ok(missing.validation_errors.includes('frozen_calibration_config_missing'));
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('a selected rate in calibration results alone does not open the formal sample gate', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lined-task04-result-without-freeze-'));
+  const resultPath = path.join(directory, 'calibration', 'result.json');
+  const result = {
+    schema_version: 1,
+    phase: 'calibration',
+    state: 'S0',
+    fixture_reference_checksum: FIXTURE_CHECKSUM,
+    complete: true,
+    decision: 'highest_tested_passing_rate',
+    selected_aggregate_rps: 1,
+  };
+
+  try {
+    fs.mkdirSync(path.dirname(resultPath), { recursive: true });
+    fs.writeFileSync(resultPath, `${JSON.stringify(result, null, 2)}\n`);
+    const collection = await collectMetrics({ artifactsDir: directory, staticMetrics: { states: [] } });
+    assert.equal(collection.calibration_decisions.original.selected_aggregate_rps, 1);
+    assert.equal(collection.calibration_decisions.formal_run_gate.approved, false);
+    assert.ok(collection.calibration_decisions.formal_run_gate.validation_errors
+      .includes('frozen_calibration_config_missing'));
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('calibration, diagnostics and smoke records never enter main summaries', () => {
@@ -476,17 +689,25 @@ test('pilot status requires five valid comparable S0 runs and an approved calibr
   assert.equal(noPilot.status, 'not_started_calibration_not_approved');
   const rows = [1, 2, 3, 4].map((index) => ({
     run_id: `pilot-S0-${index}`,
+    run_slot: `pilot-S0-0${index}`,
+    attempt: 1,
+    repeat_reason: null,
     phase: 'pilot',
     state: 'S0',
     validity: 'valid',
+    pilot_sample_eligible: true,
     _comparison: { target_rps: 1 },
   }));
   assert.equal(summarizePilotEvidence(rows, 5, true).status, 'incomplete');
   rows.push({
     run_id: 'pilot-S0-5',
+    run_slot: 'pilot-S0-05',
+    attempt: 1,
+    repeat_reason: null,
     phase: 'pilot',
     state: 'S0',
     validity: 'valid',
+    pilot_sample_eligible: true,
     _comparison: { target_rps: 2 },
   });
   assert.equal(summarizePilotEvidence(rows, 5, true).status, 'noncomparable');
@@ -508,6 +729,9 @@ test('main summaries require five valid comparable runs and expose incomplete sa
   const baseIdentity = { config_hash: 'a'.repeat(64), fixture_checksum: FIXTURE_CHECKSUM, target_rps: 10 };
   const rows = [10, 20, 30, 40, 50].map((value, index) => ({
     run_id: `main-S0-${index + 1}`,
+    run_slot: `main-S0-0${index + 1}`,
+    attempt: 1,
+    repeat_reason: null,
     phase: 'main',
     state: 'S0',
     validity: 'valid',
@@ -530,11 +754,15 @@ test('main summaries require five valid comparable runs and expose incomplete sa
   assert.equal(incomplete.status, 'incomplete');
   assert.equal(incomplete.dynamic_metrics.x1_ms.median, null);
   assert.equal(incomplete.dynamic_metrics.x1_ms.available_run_count, 4);
+  assert.deepEqual(incomplete.missing_planned_slots, ['main-S0-05']);
 });
 
 test('main summaries mark divergent protocol identities as noncomparable', () => {
   const rows = [1, 2, 3, 4, 5].map((index) => ({
     run_id: `main-S0-${index}`,
+    run_slot: `main-S0-0${index}`,
+    attempt: 1,
+    repeat_reason: null,
     phase: 'main',
     state: 'S0',
     validity: 'valid',
@@ -548,4 +776,150 @@ test('main summaries mark divergent protocol identities as noncomparable', () =>
   const summaries = buildMainStateSummaries(rows, { states: [] });
   assert.equal(summaries[0].status, 'noncomparable');
   assert.equal(summaries[0].dynamic_metrics.x1_ms.median, null);
+});
+
+test('pilot and main summaries group retries by planned slots and retain every attempt', () => {
+  const identity = { config_hash: 'a'.repeat(64), fixture_checksum: FIXTURE_CHECKSUM, target_rps: 1 };
+  const mainRows = [1, 2, 3, 4, 5].map((index) => ({
+    run_id: `main-S0-${String(index).padStart(2, '0')}-attempt-1`,
+    run_slot: `main-S0-${String(index).padStart(2, '0')}`,
+    attempt: 1,
+    repeat_reason: null,
+    phase: 'main',
+    state: 'S0',
+    validity: 'valid',
+    main_sample_eligible: true,
+    _comparison: identity,
+    x1_ms: index * 10,
+    x2_ms: index * 20,
+    x3_cpu_ms_per_success: index * 30,
+    x4_error_pct: index,
+  }));
+  mainRows[0] = {
+    ...mainRows[0],
+    run_id: 'main-S0-01-attempt-2',
+    attempt: 2,
+    repeat_reason: 'measurement_infrastructure_failure: CPU stats unavailable',
+  };
+  mainRows.unshift({
+    ...mainRows[0],
+    run_id: 'main-S0-01-attempt-1',
+    attempt: 1,
+    validity: 'infrastructure_failure',
+    main_sample_eligible: false,
+    repeat_reason: null,
+    diagnostics: { task03_failure_classification: 'measurement_infrastructure_failure' },
+  });
+  const mainSummary = buildMainStateSummaries(mainRows, {
+    states: [{ state: 'S0', state_commit_sha: STATE.commit, x5_complexity: 14 }],
+  })[0];
+  assert.equal(mainRows.length, 6);
+  assert.equal(mainSummary.observed_main_run_count, 5);
+  assert.equal(mainSummary.valid_comparable_main_run_count, 5);
+  assert.equal(mainSummary.status, 'complete');
+  assert.equal(mainSummary.main_run_ids[0], 'main-S0-01-attempt-2');
+  assert.equal(mainSummary.attempt_run_ids.length, 6);
+  assert.equal(mainSummary.slot_details[0].status, 'completed_after_retry');
+  assert.equal(mainSummary.slot_details[0].attempts[0].repeat_reason, null);
+
+  const pilotRows = [1, 2, 3, 4, 5].map((index) => ({
+    run_id: `pilot-S0-${String(index).padStart(2, '0')}-attempt-1`,
+    run_slot: `pilot-S0-${String(index).padStart(2, '0')}`,
+    attempt: 1,
+    repeat_reason: null,
+    phase: 'pilot',
+    state: 'S0',
+    validity: 'valid',
+    pilot_sample_eligible: true,
+    _comparison: identity,
+  }));
+  pilotRows[0] = {
+    ...pilotRows[0],
+    run_id: 'pilot-S0-01-attempt-2',
+    attempt: 2,
+    repeat_reason: 'measurement_infrastructure_failure: CPU stats unavailable',
+  };
+  pilotRows.unshift({
+    ...pilotRows[0],
+    run_id: 'pilot-S0-01-attempt-1',
+    attempt: 1,
+    validity: 'infrastructure_failure',
+    pilot_sample_eligible: false,
+    repeat_reason: null,
+    diagnostics: { task03_failure_classification: 'measurement_infrastructure_failure' },
+  });
+  const pilotSummary = summarizePilotEvidence(pilotRows, 5, true);
+  assert.equal(pilotSummary.record_count, 6);
+  assert.equal(pilotSummary.observed_run_count, 5);
+  assert.equal(pilotSummary.valid_comparable_run_count, 5);
+  assert.equal(pilotSummary.status, 'complete');
+  assert.equal(pilotSummary.run_ids[0], 'pilot-S0-01-attempt-2');
+  assert.equal(pilotSummary.attempt_run_ids.length, 6);
+});
+
+test('duplicate valid attempts are ambiguous and cannot be chosen by a favorable metric', () => {
+  const identity = { config_hash: 'a'.repeat(64), fixture_checksum: FIXTURE_CHECKSUM, target_rps: 1 };
+  const rows = [1, 2, 3, 4, 5].map((index) => ({
+    run_id: `main-S0-${String(index).padStart(2, '0')}-attempt-1`,
+    run_slot: `main-S0-${String(index).padStart(2, '0')}`,
+    attempt: 1,
+    phase: 'main',
+    state: 'S0',
+    validity: 'valid',
+    main_sample_eligible: true,
+    _comparison: identity,
+    x1_ms: index * 10,
+    x2_ms: index,
+    x3_cpu_ms_per_success: index,
+    x4_error_pct: index,
+  }));
+  rows.push({ ...rows[0], run_id: 'main-S0-01-attempt-2', attempt: 2, x1_ms: 1 });
+  const summary = buildMainStateSummaries(rows, { states: [] })[0];
+  assert.equal(summary.observed_main_run_count, 5);
+  assert.equal(summary.valid_comparable_main_run_count, 4);
+  assert.equal(summary.status, 'incomplete');
+  assert.deepEqual(summary.ambiguous_duplicate_valid_attempts[0].run_ids, [
+    'main-S0-01-attempt-1',
+    'main-S0-01-attempt-2',
+  ]);
+  assert.equal(summary.main_run_ids.includes('main-S0-01-attempt-1'), false);
+  assert.equal(summary.main_run_ids.includes('main-S0-01-attempt-2'), false);
+  assert.equal(summary.dynamic_metrics.x1_ms.median, null);
+});
+
+test('a valid retry does not replace an earlier attempt with adverse service evidence', () => {
+  const identity = { config_hash: 'a'.repeat(64), fixture_checksum: FIXTURE_CHECKSUM, target_rps: 1 };
+  const rows = [1, 2, 3, 4, 5].map((index) => ({
+    run_id: `main-S0-${String(index).padStart(2, '0')}-attempt-1`,
+    run_slot: `main-S0-${String(index).padStart(2, '0')}`,
+    attempt: 1,
+    phase: 'main',
+    state: 'S0',
+    validity: 'valid',
+    main_sample_eligible: true,
+    _comparison: identity,
+    x1_ms: index * 10,
+    x2_ms: index,
+    x3_cpu_ms_per_success: index,
+    x4_error_pct: index,
+  }));
+  rows[0] = { ...rows[0], run_id: 'main-S0-01-attempt-2', attempt: 2 };
+  rows.unshift({
+    ...rows[0],
+    run_id: 'main-S0-01-attempt-1',
+    attempt: 1,
+    validity: 'invalid',
+    main_sample_eligible: false,
+    failed_requests: 2,
+    dropped_iterations: 1,
+    diagnostics: { timeout_count: 1, auth_or_fixture_failures: 0 },
+  });
+  const summary = buildMainStateSummaries(rows, { states: [] })[0];
+  assert.equal(summary.status, 'incomplete');
+  assert.equal(summary.main_run_ids.includes('main-S0-01-attempt-2'), false);
+  assert.deepEqual(summary.preserved_adverse_attempts[0], {
+    run_slot: 'main-S0-01',
+    run_ids: ['main-S0-01-attempt-1'],
+  });
+  assert.equal(summary.slot_details[0].status, 'preserved_adverse_attempt_blocks_retry_selection');
 });

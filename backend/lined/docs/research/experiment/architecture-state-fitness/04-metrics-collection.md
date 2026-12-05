@@ -1,6 +1,6 @@
 # 04 — Automated measurement and evidence collection
 
-Status: implemented on `experiment/architecture-state-metrics`; awaiting review.
+Status: review fixes implemented on `experiment/architecture-state-metrics`; awaiting review.
 
 ## Objective
 
@@ -35,14 +35,22 @@ Retain actual rate and mix, dropped iterations, VUs, per-container CPU utilizati
 
 Provide a machine-readable run table (CSV or JSON), using consistent fields:
 
-- `run_id, phase, state, state_commit_sha, image_id, fixture_checksum, config_hash, target_rps, measurement_start_utc, measurement_end_utc`.
+- `run_id, run_slot, attempt, repeat_reason, retry_reason, phase, state, state_commit_sha, image_id, fixture_checksum, config_hash, target_rps, measurement_start_utc, measurement_end_utc`.
 - `x1_ms, x2_ms, x3_cpu_ms_per_success, x4_error_pct, x5_complexity`.
 - `attempted_requests, successful_requests, failed_requests, dropped_iterations, backend_cpu_delta_s, db_cpu_delta_s`, per-endpoint counts and observed arrival rate, diagnostics and paths to raw evidence.
 - `validity, invalid_reason`, tool versions, run order and relevant environment metadata. Use explicit null/missing indicators rather than fabricated zeros; preserve invalid runs and any evidence of genuine overload.
 
-The implementation writes `task04-metrics-collection-v1` JSON with `run_table`, phase summaries, original/A1 calibration decisions, pilot status, S0–S3 main-state summaries, per-method static results and source hashes. It reads raw Task 03 artifacts without modifying them. A k6 counter that emits no raw point is recorded as zero only when both Task 03 manifest count copies are exactly zero; the run row lists those counter names under `zero_count_counters_confirmed_by_manifest`.
+The implementation writes `task04-metrics-collection-v1` JSON with `run_table`, phase summaries, original and discovered amendment decisions, frozen calibration provenance, pilot status, S0–S3 main-state summaries, per-method static results and source hashes. It reads raw Task 03 artifacts without modifying them. A k6 counter that emits no raw point is recorded as zero only when both Task 03 manifest count copies are exactly zero; the run row lists those counter names under `zero_count_counters_confirmed_by_manifest`.
 
-Separate calibration, pilot and main records. The pilot sample consists of five valid S0 runs, and each main sample contains five valid comparable runs per state, or an explicit incomplete/noncomparable report. Preserve raw run-level data; for main-state summaries compute each dynamic metric's median of its five per-run values, not a P95 pooled across runs; static metric is the deterministic value. Retain min/max/range as descriptive variability. Do not use MAD or claim statistical significance. The pilot-derived thresholds and all score computations are in [05](05-fitness-evaluation.md).
+Numeric fields are accepted only when their JSON values are finite numbers. Null, missing, text, empty, boolean, and non-finite values remain unavailable; metric nulls include a reason. Numeric zero remains a measured value.
+
+Before a pilot or main run can qualify, independently reconcile the aggregate target rate, approved measurement duration, derived expected attempts per endpoint, raw request and HTTP duration counts, 50/50 endpoint mix, dropped iterations, and observed arrival rate. The Task 03 generator schedule flag is retained as diagnostic evidence but does not approve the schedule. Incomplete schedules are preserved in the run table and excluded from comparable samples. Full-schedule service failures and timeouts remain valid measured outcomes.
+
+Pilot and main samples are grouped by Task 03's planned `run_slot`, not by manifest count. Preserve every attempt with its `run_slot`, `attempt`, `repeat_reason` and `retry_reason`. One valid attempt after a failed infrastructure attempt can complete its slot. Multiple valid attempts for one slot are reported as ambiguous and cannot be selected. Missing slots are listed. An invalid attempt containing failed requests, timeouts, or dropped arrivals remains visible and blocks a later retry from replacing that outcome in the sample.
+
+The formal pilot/main gate reads `calibration/frozen-config.json`, following Task 03's contract. It validates the selected aggregate rate, referenced result and its SHA-256, fixture checksum, and the current Task 03 frozen configuration hash. The referenced result may be the original calibration or any explicitly named amendment; no amendment is assumed to be final. Pilot/main manifests must match the frozen rate and fixture and reproduce their current Task 03 run configuration hash. A selected rate in a result file alone is not approval.
+
+Separate calibration, pilot and main records. The pilot sample consists of five valid S0 slots, and each main sample contains five valid comparable slots per state, or an explicit incomplete/noncomparable report. Preserve raw run-level data; for main-state summaries compute each dynamic metric's median of its five per-run values, not a P95 pooled across runs; static metric is the deterministic value. Retain min/max/range as descriptive variability. Do not use MAD or claim statistical significance. The pilot-derived thresholds and all score computations are in [05](05-fitness-evaluation.md).
 
 ### Reproduction
 
@@ -58,13 +66,13 @@ The collector also runs static analysis for all four immutable source commits an
 
 Checkstyle 10.20.0 runs from an isolated measurement-only Gradle project. Its pinned decision tokens are recorded in the JSON output; the low `max=0` reporting threshold emits every method for extraction, and the collector excludes constructors and initializers before taking the maximum. The static test fixture validates baseline and decision increments.
 
-The collector marks a pilot or main run valid only when the Task 03 manifest, raw counters, current configuration hash, approved state, fixture/request-sequence hashes, approved resource limits, container identities and CPU windows validate. It also requires a selected calibration rate and an exact target-rate match. Each CPU window must cover the recorded first/last HTTP attempts and satisfy Task 03's bounded-drain policy; exact per-container timestamps and cross-container skew remain in diagnostics. It does not select a calibration rate or start pilot/main runs.
+The collector marks a pilot or main run valid only when the Task 03 manifest, raw counters, current configuration hash, approved state, fixture/request-sequence hashes, approved resource limits, container identities and CPU windows validate. It also requires a valid frozen calibration file and an exact target-rate/fixture match. Each CPU window must cover the recorded first/last HTTP attempts and satisfy Task 03's bounded-drain policy; exact per-container timestamps and cross-container skew remain in diagnostics. It does not select a calibration rate or start pilot/main runs.
 
-On the read-only Task 03 artifacts available when this implementation was prepared, collection read 43 manifests, found `no_candidate_passed` in both original calibration and amendment A1, found no pilot or main records, and measured x5=16 in each state. Invalid records remain in the run table with their validation reasons.
+On the read-only Task 03 artifacts used to validate these review fixes, collection read 43 manifests: 23 evidence-valid and 20 evidence-invalid (including 18 older smoke records and two calibration attempts). Both original calibration and amendment A1 report `no_candidate_passed`; no `frozen-config.json` exists, so the formal run gate remains closed. No pilot or main records exist. x5 remains 16 in each state. Invalid records and their validation reasons remain in the run table.
 
 ## Acceptance criteria
 
 - A repeatable command collects all five values, their raw evidence and provenance with explicit units and measurement scope.
-- Correctness tests cover percentile input/tag separation, CPU unit conversion and zero denominator, percentage versus fraction, per-method complexity extraction, and missing/invalid records.
+- Correctness tests cover numeric null preservation and genuine zero, workload reconciliation, retry-slot aggregation, frozen calibration provenance, CPU unit conversion and zero denominator, percentage versus fraction, per-method complexity extraction, and missing/invalid records.
 - Input manifests match the approved state, data and workload; failures are preserved rather than silently discarded.
 - The resulting validated table can be consumed by [05](05-fitness-evaluation.md) without manual copying or invented values.
