@@ -644,6 +644,43 @@ and every acceptance threshold. The amendment does not relax a criterion. See th
 [S0 calibration failure analysis](../../docs/research/experiment/architecture-state-fitness/s0-calibration-failure-analysis.md)
 for original evidence and diagnostic findings.
 
+### Owner-approved calibration Amendment A2
+
+A2 re-evaluates all five original and six A1 candidates using only their existing output artifacts.
+It validates the original/A1 result hashes, fixture checksum, state commit, request sequence,
+manifest, raw k6 request counts and P95s, CPU counters, container limits, and exact arrival schedule.
+The evaluator does not launch Docker or k6 and does not repeat a measurement. It preserves each
+historical candidate config hash and uses the current Task 03 frozen-config hash separately.
+
+In a checkout with the original calibration artifacts in `output/`, run:
+
+```sh
+node scripts/reevaluate-calibration-a2.mjs --dry-run
+node scripts/reevaluate-calibration-a2.mjs
+node scripts/reevaluate-calibration-a2.mjs --verify-frozen
+```
+
+Use `--output-dir <artifact-output>` when the evidence bundle is elsewhere. The directory must
+contain the original and A1 result files, the fixture manifest, and all candidate run directories
+referenced by those results. If using artifacts from another worktree, copy those files and
+referenced run directories without changing them; do not copy local secrets. The command refuses
+to replace an existing A2 result or frozen configuration. `--dry-run` validates every candidate
+without creating either file.
+
+After merging the A2 PR, preserve the local `output/` evidence bundle and run:
+
+```sh
+node scripts/reevaluate-calibration-a2.mjs --verify-frozen --output-dir output
+sha256sum output/calibration/amendments/A2/result.json
+jq -r '.source_result_sha256' output/calibration/frozen-config.json
+```
+
+The verification command checks the result SHA-256, selected rate, fixture checksum, current Task
+03 configuration hash, and the A2 provenance fields consumed by Task 04. It performs no workload
+or measurement run. The original and A1 decisions remain `no_candidate_passed`; A2's 1 RPS
+selection is a workload choice, not a maximum-capacity claim or a claim that S0 meets every fitness
+bound. See the linked S0 analysis for the evidence and decision table.
+
 Each endpoint scenario preallocates 1,024 VUs and caps at 1,024 VUs. This covers the 800
 simultaneous requests per endpoint implied by the maximum 200-RPS endpoint rate and four-second
 request timeout, with headroom to prevent arrival ticks from being lost while VUs are allocated.
